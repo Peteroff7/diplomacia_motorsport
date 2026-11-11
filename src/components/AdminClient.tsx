@@ -714,12 +714,6 @@ export function AdminClient({
             </tbody>
           </table>
         </div>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
       </section>
 
       {/* 3. Punições / Correções Auditadas + Regulamento + Agendamento */}
