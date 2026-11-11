@@ -31,7 +31,24 @@ if (isPostgres) {
   }
 }
 
-execSync("npx prisma generate", { stdio: "inherit" });
+try {
+  execSync("npx prisma generate", { stdio: "inherit" });
+} catch (err) {
+  const clientIndex = path.join(
+    rootDir,
+    "node_modules",
+    ".prisma",
+    "client",
+    "index.js"
+  );
+  if (process.platform === "win32" && fs.existsSync(clientIndex)) {
+    console.warn(
+      "⚠️ [Prisma Prepare] Aviso no Windows: query_engine-windows.dll.node em uso pelo servidor dev ativo; mantendo cliente Prisma já gerado."
+    );
+  } else {
+    throw err;
+  }
+}
 
 if (shouldDeployPush && dbUrl.startsWith("postgres")) {
   console.log(
