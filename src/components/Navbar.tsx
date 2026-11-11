@@ -68,8 +68,10 @@ export function Navbar({
   const router = useRouter();
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const [registerModalOpen, setRegisterModalOpen] = useState(false);
+  const [authMode, setAuthMode] = useState<"register" | "login">("register");
   const [newName, setNewName] = useState("");
-  const [newEmail, setNewEmail] = useState("");
+  const [newLogin, setNewLogin] = useState("");
+  const [newPassword, setNewPassword] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
@@ -94,22 +96,33 @@ export function Navbar({
     setError("");
     setLoading(true);
     try {
+      const payload =
+        authMode === "register"
+          ? {
+              action: "REGISTER_USER",
+              name: newName,
+              login: newLogin,
+              password: newPassword,
+            }
+          : {
+              action: "LOGIN_USER",
+              login: newLogin,
+              password: newPassword,
+            };
+
       const res = await fetch("/api/auth", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          action: "REGISTER_USER",
-          name: newName,
-          email: newEmail,
-        }),
+        body: JSON.stringify(payload),
       });
       const data = await res.json();
       if (!res.ok) {
-        setError(data.error || "Erro ao criar conta.");
+        setError(data.error || "Erro ao autenticar conta.");
       } else {
         setRegisterModalOpen(false);
         setNewName("");
-        setNewEmail("");
+        setNewLogin("");
+        setNewPassword("");
         await invalidatePersistentCache();
         router.refresh();
       }
@@ -301,13 +314,15 @@ export function Navbar({
         </nav>
       </header>
 
-      {/* Modal de Cadastro de Novo Jogador */}
+      {/* Modal de Cadastro / Login de Jogador */}
       {registerModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
           <div className="w-full max-w-md rounded-2xl border border-motorsport-border bg-motorsport-surface p-6 shadow-2xl">
             <div className="mb-4 flex items-center justify-between">
               <h3 className="font-display text-lg font-bold uppercase text-white">
-                Cadastro de Novo Jogador
+                {authMode === "register"
+                  ? "Cadastro de Novo Jogador"
+                  : "Entrar na Conta"}
               </h3>
               <button
                 onClick={() => setRegisterModalOpen(false)}
@@ -316,10 +331,42 @@ export function Navbar({
                 <X className="h-5 w-5" />
               </button>
             </div>
+
+            <div className="mb-4 grid grid-cols-2 gap-1 rounded-xl border border-motorsport-border bg-[#08090E] p-1">
+              <button
+                type="button"
+                onClick={() => {
+                  setAuthMode("register");
+                  setError("");
+                }}
+                className={`rounded-lg py-1.5 text-xs font-bold uppercase transition ${
+                  authMode === "register"
+                    ? "bg-motorsport-red text-white"
+                    : "text-slate-400 hover:text-white"
+                }`}
+              >
+                Criar Cadastro
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setAuthMode("login");
+                  setError("");
+                }}
+                className={`rounded-lg py-1.5 text-xs font-bold uppercase transition ${
+                  authMode === "login"
+                    ? "bg-motorsport-red text-white"
+                    : "text-slate-400 hover:text-white"
+                }`}
+              >
+                Já Tenho Login
+              </button>
+            </div>
+
             <p className="mb-4 text-xs text-slate-400">
-              Ao criar sua conta no Diplomacia Motorsport, você poderá solicitar
-              a criação de uma escuderia, inscrever-se como piloto titular ou
-              ambos.
+              {authMode === "register"
+                ? "Ao criar sua conta no Diplomacia Motorsport, você poderá solicitar a criação de uma escuderia, inscrever-se como piloto titular ou ambos."
+                : "Acesse sua conta existente informando seu login e senha cadastrados."}
             </p>
             {error && (
               <div className="mb-3 rounded-lg border border-red-500/40 bg-red-500/10 p-2.5 text-xs text-red-300">
@@ -327,29 +374,45 @@ export function Navbar({
               </div>
             )}
             <form onSubmit={handleRegisterUser} className="space-y-3">
+              {authMode === "register" && (
+                <div>
+                  <label className="mb-1 block text-xs font-semibold uppercase text-slate-300">
+                    Nome do Jogador
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={newName}
+                    onChange={(e) => setNewName(e.target.value)}
+                    placeholder="Ex: Enzo Albuquerque"
+                    className="w-full rounded-lg border border-motorsport-border bg-[#08090E] px-3 py-2 text-sm text-white focus:border-motorsport-red focus:outline-none"
+                  />
+                </div>
+              )}
               <div>
                 <label className="mb-1 block text-xs font-semibold uppercase text-slate-300">
-                  Nome do Jogador
+                  {authMode === "register" ? "Criar Login" : "Login"}
                 </label>
                 <input
                   type="text"
                   required
-                  value={newName}
-                  onChange={(e) => setNewName(e.target.value)}
-                  placeholder="Ex: Enzo Albuquerque"
+                  value={newLogin}
+                  onChange={(e) => setNewLogin(e.target.value)}
+                  placeholder="Ex: enzo_f1"
                   className="w-full rounded-lg border border-motorsport-border bg-[#08090E] px-3 py-2 text-sm text-white focus:border-motorsport-red focus:outline-none"
                 />
               </div>
               <div>
                 <label className="mb-1 block text-xs font-semibold uppercase text-slate-300">
-                  E-mail Diplomacia
+                  {authMode === "register" ? "Criar Senha" : "Senha"}
                 </label>
                 <input
-                  type="email"
+                  type="password"
                   required
-                  value={newEmail}
-                  onChange={(e) => setNewEmail(e.target.value)}
-                  placeholder="enzo@diplomacia.gg"
+                  minLength={4}
+                  value={newPassword}
+                  onChange={(e) => setNewPassword(e.target.value)}
+                  placeholder="Mínimo de 4 caracteres"
                   className="w-full rounded-lg border border-motorsport-border bg-[#08090E] px-3 py-2 text-sm text-white focus:border-motorsport-red focus:outline-none"
                 />
               </div>
@@ -366,7 +429,11 @@ export function Navbar({
                   disabled={loading}
                   className="rounded-lg bg-motorsport-red px-4 py-2 text-xs font-bold uppercase text-white hover:bg-red-700 disabled:opacity-50"
                 >
-                  {loading ? "Cadastrando..." : "Criar Conta e Entrar"}
+                  {loading
+                    ? "Processando..."
+                    : authMode === "register"
+                    ? "Criar Conta e Entrar"
+                    : "Entrar"}
                 </button>
               </div>
             </form>

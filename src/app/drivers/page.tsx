@@ -43,7 +43,8 @@ export default async function DriversPage() {
 
         <CreateDriverModal
           canRegister={!activeUser?.driver}
-          defaultName={activeUser?.name || ""}
+          defaultName={!activeUser?.driver ? activeUser?.name || "" : ""}
+          defaultLogin={!activeUser?.driver ? activeUser?.email || "" : ""}
           hasOwnedTeam={activeUser?.ownedTeam?.status === "APPROVED"}
         />
       </div>

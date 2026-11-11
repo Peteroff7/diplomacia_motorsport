@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { getActiveUser } from "@/lib/session";
+import { getActiveUser, SESSION_COOKIE_NAME } from "@/lib/session";
+import { serverEnv } from "@/config/env";
 import {
   calculateDriverOverall,
   getDriverAttributePointCost,
@@ -24,20 +25,9 @@ export async function GET() {
 
 export async function POST(req: NextRequest) {
   try {
-    const user = await getActiveUser();
-    if (!user) {
-      return NextResponse.json({ error: "Não autenticado." }, { status: 401 });
-    }
-
-    if (user.driver) {
-      return NextResponse.json(
-        { error: "Você já possui um perfil permanente de piloto cadastrado." },
-        { status: 400 }
-      );
-    }
-
     const body = await req.json();
-    const { name, code, number, nationality, joinOwnedTeam } = body;
+    const { name, code, number, nationality, joinOwnedTeam, login, password } =
+      body;
 
     const cleanCode = String(code || "")
       .toUpperCase()
@@ -62,6 +52,105 @@ export async function POST(req: NextRequest) {
     if (conflict) {
       return NextResponse.json(
         { error: "Já existe um piloto utilizando este código ou número no grid." },
+        { status: 400 }
+      );
+    }
+
+    let user = await getActiveUser();
+
+    // Se o formulário enviou login/senha ou não há usuário ativo (ou o usuário ativo já tem piloto),
+    // criamos ou atualizamos a conta do piloto com o login e senha informados.
+    if (login || !user || user.driver) {
+      const normalizedLogin = String(login || "")
+        .toLowerCase()
+        .trim();
+
+      if (!normalizedLogin || !password) {
+        return NextResponse.json(
+          { error: "Informe um login e uma senha para criar o cadastro do piloto." },
+          { status: 400 }
+        );
+      }
+
+      if (String(password).length < 4) {
+        return NextResponse.json(
+          { error: "A senha deve ter pelo menos 4 caracteres." },
+          { status: 400 }
+        );
+      }
+
+      if (normalizedLogin === serverEnv.adminEmail) {
+        return NextResponse.json(
+          { error: "Este login é reservado à administração." },
+          { status: 400 }
+        );
+      }
+
+      const existingByLogin = await prisma.user.findUnique({
+        where: { email: normalizedLogin },
+        include: { driver: true, ownedTeam: true },
+      });
+
+      if (existingByLogin) {
+        if (user && existingByLogin.id === user.id && !existingByLogin.driver) {
+          await prisma.user.update({
+            where: { id: user.id },
+            data: {
+              name: String(name).trim(),
+              passwordHash: String(password),
+            },
+          });
+        } else {
+          return NextResponse.json(
+            { error: "Já existe um cadastro utilizando este login." },
+            { status: 400 }
+          );
+        }
+      } else if (user && !user.driver && !user.passwordHash) {
+        await prisma.user.update({
+          where: { id: user.id },
+          data: {
+            name: String(name).trim(),
+            email: normalizedLogin,
+            passwordHash: String(password),
+          },
+        });
+      } else {
+        const createdUser = await prisma.user.create({
+          data: {
+            name: String(name).trim(),
+            email: normalizedLogin,
+            passwordHash: String(password),
+            role: "PLAYER",
+          },
+        });
+        user = await prisma.user.findUnique({
+          where: { id: createdUser.id },
+          include: {
+            ownedTeam: {
+              include: {
+                drivers: { include: { attributes: true } },
+                cars: true,
+              },
+            },
+            driver: {
+              include: {
+                attributes: true,
+                team: true,
+              },
+            },
+          },
+        });
+      }
+    }
+
+    if (!user) {
+      return NextResponse.json({ error: "Não autenticado." }, { status: 401 });
+    }
+
+    if (user.driver) {
+      return NextResponse.json(
+        { error: "Você já possui um perfil permanente de piloto cadastrado." },
         { status: 400 }
       );
     }
@@ -111,7 +200,12 @@ export async function POST(req: NextRequest) {
       },
     });
 
-    return NextResponse.json({ success: true, driver: created });
+    const res = NextResponse.json({ success: true, driver: created });
+    res.cookies.set(SESSION_COOKIE_NAME, user.id, {
+      path: "/",
+      maxAge: 60 * 60 * 24 * 30,
+    });
+    return res;
   } catch (err: unknown) {
     const message =
       err instanceof Error ? err.message : "Erro ao cadastrar piloto.";

@@ -123,29 +123,74 @@ export async function POST(req: NextRequest) {
       return res;
     }
 
-    if (action === "REGISTER_USER") {
-      const { name, email } = body;
-      if (!name || !email) {
+    if (action === "LOGIN_USER") {
+      const loginRaw = body.login ?? body.email;
+      const password = String(body.password || "");
+      if (!loginRaw || !password) {
         return NextResponse.json(
-          { error: "Nome e e-mail são obrigatórios." },
+          { error: "Informe seu login e senha." },
           { status: 400 }
         );
       }
 
-      const normalizedEmail = String(email).toLowerCase().trim();
-      if (normalizedEmail === serverEnv.adminEmail) {
+      const normalizedLogin = String(loginRaw).toLowerCase().trim();
+      const user = await prisma.user.findUnique({
+        where: { email: normalizedLogin },
+      });
+
+      if (!user || user.role === "ADMIN") {
         return NextResponse.json(
-          { error: "Este e-mail é reservado à administração." },
+          { error: "Login não encontrado." },
+          { status: 401 }
+        );
+      }
+
+      if (user.passwordHash && user.passwordHash !== password) {
+        return NextResponse.json(
+          { error: "Senha incorreta." },
+          { status: 401 }
+        );
+      }
+
+      const res = NextResponse.json({ success: true, user });
+      res.cookies.set(SESSION_COOKIE_NAME, user.id, {
+        path: "/",
+        maxAge: 60 * 60 * 24 * 30,
+      });
+      return res;
+    }
+
+    if (action === "REGISTER_USER") {
+      const { name, password } = body;
+      const loginRaw = body.login ?? body.email;
+      if (!name || !loginRaw || !password) {
+        return NextResponse.json(
+          { error: "Nome, login e senha são obrigatórios." },
+          { status: 400 }
+        );
+      }
+
+      if (String(password).length < 4) {
+        return NextResponse.json(
+          { error: "A senha deve ter pelo menos 4 caracteres." },
+          { status: 400 }
+        );
+      }
+
+      const normalizedLogin = String(loginRaw).toLowerCase().trim();
+      if (normalizedLogin === serverEnv.adminEmail) {
+        return NextResponse.json(
+          { error: "Este login é reservado à administração." },
           { status: 400 }
         );
       }
 
       const existing = await prisma.user.findUnique({
-        where: { email: normalizedEmail },
+        where: { email: normalizedLogin },
       });
       if (existing) {
         return NextResponse.json(
-          { error: "Já existe um jogador cadastrado com este e-mail." },
+          { error: "Já existe um jogador cadastrado com este login." },
           { status: 400 }
         );
       }
@@ -153,7 +198,8 @@ export async function POST(req: NextRequest) {
       const newUser = await prisma.user.create({
         data: {
           name: String(name).trim(),
-          email: normalizedEmail,
+          email: normalizedLogin,
+          passwordHash: String(password),
           role: "PLAYER",
         },
       });
