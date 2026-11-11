@@ -71,7 +71,7 @@ export function AdminLoginGate() {
             required
             value={email}
             onChange={(e) => setEmail(e.target.value)}
-            placeholder="admin@dpmotor.com"
+            placeholder="Digite o e-mail administrativo"
             className="w-full rounded-xl border border-motorsport-border bg-[#08090E] px-3.5 py-2.5 text-sm text-white focus:border-motorsport-red focus:outline-none"
           />
         </div>

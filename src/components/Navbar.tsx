@@ -19,6 +19,7 @@ import {
   ChevronDown,
   X,
   Lock,
+  Menu,
 } from "lucide-react";
 
 interface UserOption {
@@ -67,6 +68,7 @@ export function Navbar({
   const pathname = usePathname();
   const router = useRouter();
   const [dropdownOpen, setDropdownOpen] = useState(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [registerModalOpen, setRegisterModalOpen] = useState(false);
   const [authMode, setAuthMode] = useState<"register" | "login">("register");
   const [newName, setNewName] = useState("");
@@ -215,6 +217,18 @@ export function Navbar({
               <span>Novo Jogador</span>
             </button>
 
+            <button
+              onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
+              className="md:hidden flex items-center justify-center rounded-lg border border-motorsport-border bg-motorsport-surface p-2 text-slate-300 hover:text-white"
+              aria-label="Abrir menu de navegação"
+            >
+              {mobileMenuOpen ? (
+                <X className="h-4 w-4 text-motorsport-red" />
+              ) : (
+                <Menu className="h-4 w-4" />
+              )}
+            </button>
+
             {dropdownOpen && (
               <div className="absolute right-0 top-12 z-50 w-80 rounded-xl border border-motorsport-border bg-[#10131C] p-2 shadow-2xl">
                 <div className="mb-1.5 flex items-center justify-between border-b border-motorsport-border px-2 pb-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
@@ -285,9 +299,9 @@ export function Navbar({
           </div>
         </div>
 
-        {/* Barra de Navegação das 9 Seções */}
+        {/* Barra de Navegação Desktop (Scroll horizontal estilizado) */}
         <nav className="border-t border-motorsport-border/70 bg-[#0B0E16]">
-          <div className="mx-auto flex max-w-7xl items-center gap-1 overflow-x-auto px-4 py-1.5">
+          <div className="mx-auto flex max-w-7xl items-center gap-1 overflow-x-auto px-4 py-1.5 scrollbar-thin scrollbar-thumb-slate-700">
             {NAV_ITEMS.map((item) => {
               const Icon = item.icon;
               const isActive =
@@ -312,7 +326,94 @@ export function Navbar({
             })}
           </div>
         </nav>
+
+        {/* Menu Dropdown Mobile Expandido */}
+        {mobileMenuOpen && (
+          <div className="md:hidden border-t border-motorsport-border bg-[#0B0E16]/98 px-4 py-3 shadow-2xl backdrop-blur-md">
+            <div className="grid grid-cols-2 gap-2 pb-3 border-b border-motorsport-border">
+              {NAV_ITEMS.map((item) => {
+                const Icon = item.icon;
+                const isActive =
+                  item.href === "/"
+                    ? pathname === "/"
+                    : pathname.startsWith(item.href);
+
+                return (
+                  <Link
+                    key={item.href}
+                    href={item.href}
+                    onClick={() => setMobileMenuOpen(false)}
+                    className={`flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-semibold uppercase tracking-wider transition ${
+                      isActive
+                        ? "bg-motorsport-red text-white"
+                        : "bg-motorsport-surface border border-motorsport-border/60 text-slate-300 hover:text-white"
+                    }`}
+                  >
+                    <Icon className="h-4 w-4 shrink-0" />
+                    <span className="truncate">{item.label}</span>
+                  </Link>
+                );
+              })}
+            </div>
+
+            <div className="mt-3 flex items-center justify-between gap-2">
+              <button
+                onClick={() => {
+                  setMobileMenuOpen(false);
+                  setRegisterModalOpen(true);
+                }}
+                className="flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-motorsport-red/90 py-2 text-xs font-bold uppercase text-white hover:bg-motorsport-red"
+              >
+                <PlusCircle className="h-4 w-4" />
+                <span>Novo Jogador</span>
+              </button>
+
+              {isAdminAuthenticated && (
+                <Link
+                  href="/admin"
+                  onClick={() => setMobileMenuOpen(false)}
+                  className="inline-flex items-center gap-1 rounded-lg border border-amber-500/40 bg-amber-500/15 px-3 py-2 text-xs font-bold uppercase text-amber-300"
+                >
+                  <Lock className="h-3.5 w-3.5" />
+                  <span>Painel Admin</span>
+                </Link>
+              )}
+            </div>
+          </div>
+        )}
       </header>
+
+      {/* Barra de Navegação Fixa Inferior Mobile (Bottom Navigation Bar) */}
+      <div className="fixed inset-x-0 bottom-0 z-40 flex items-center justify-around border-t border-motorsport-border/80 bg-[#08090E]/95 py-2 px-1 backdrop-blur-md md:hidden">
+        {[
+          { href: "/", label: "Início", icon: Flag },
+          { href: "/championship", label: "Tabela", icon: Trophy },
+          { href: "/races", label: "Corridas", icon: Radio },
+          { href: "/garage", label: "Garagem", icon: Wrench },
+          { href: "/career", label: "Carreira", icon: TrendingUp },
+        ].map((item) => {
+          const Icon = item.icon;
+          const isActive =
+            item.href === "/"
+              ? pathname === "/"
+              : pathname.startsWith(item.href);
+
+          return (
+            <Link
+              key={item.href}
+              href={item.href}
+              className={`flex flex-col items-center justify-center py-1 px-2 rounded-lg text-[10px] font-bold uppercase tracking-wider transition ${
+                isActive
+                  ? "text-motorsport-red font-black"
+                  : "text-slate-400 hover:text-white"
+              }`}
+            >
+              <Icon className={`h-4 w-4 mb-0.5 ${isActive ? "text-motorsport-red" : "text-slate-400"}`} />
+              <span>{item.label}</span>
+            </Link>
+          );
+        })}
+      </div>
 
       {/* Modal de Cadastro / Login de Jogador */}
       {registerModalOpen && (

@@ -68,7 +68,7 @@ export default async function RootLayout({
             allUsers={allUsers}
             isAdminAuthenticated={adminAuthed}
           />
-          <main className="mx-auto max-w-7xl px-4 py-6">{children}</main>
+          <main className="mx-auto max-w-7xl px-4 py-6 pb-24 md:pb-8">{children}</main>
           <footer className="mt-16 border-t border-motorsport-border bg-[#06070B] py-8 text-xs text-slate-500">
             <div className="mx-auto flex max-w-7xl flex-col items-center justify-between gap-4 px-4 sm:flex-row">
               <div>
