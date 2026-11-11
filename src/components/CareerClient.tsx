@@ -157,36 +157,36 @@ export function CareerClient({
             </p>
           </div>
 
-          <div className="flex flex-wrap gap-3">
-            <div className="rounded-xl border border-motorsport-border bg-[#08090E] px-4 py-2.5 text-center">
+          <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:gap-3">
+            <div className="rounded-xl border border-motorsport-border bg-[#08090E] px-3 py-2 sm:px-4 sm:py-2.5 text-center">
               <div className="text-[10px] uppercase text-slate-400">
                 Nível Atual
               </div>
-              <div className="font-display text-xl font-black text-emerald-400">
+              <div className="font-display text-lg sm:text-xl font-black text-emerald-400">
                 NV {driver.level}
               </div>
             </div>
-            <div className="rounded-xl border border-motorsport-border bg-[#08090E] px-4 py-2.5 text-center">
+            <div className="rounded-xl border border-motorsport-border bg-[#08090E] px-3 py-2 sm:px-4 sm:py-2.5 text-center">
               <div className="text-[10px] uppercase text-slate-400">
                 Pontos Disponíveis
               </div>
-              <div className="font-display text-xl font-black text-amber-400">
+              <div className="font-display text-lg sm:text-xl font-black text-amber-400">
                 {driver.availablePoints} PTS
               </div>
             </div>
-            <div className="rounded-xl border border-motorsport-border bg-[#08090E] px-4 py-2.5 text-center">
+            <div className="rounded-xl border border-motorsport-border bg-[#08090E] px-3 py-2 sm:px-4 sm:py-2.5 text-center">
               <div className="text-[10px] uppercase text-slate-400">
-                Limite da Temporada
+                Limite Temporada
               </div>
-              <div className="font-mono text-base font-bold text-white">
+              <div className="font-mono text-sm sm:text-base font-bold text-white">
                 {driver.seasonPointsSpent} / {maxAttrPointsPerDriver}
               </div>
             </div>
-            <div className="rounded-xl border border-motorsport-border bg-[#08090E] px-4 py-2.5 text-center">
+            <div className="rounded-xl border border-motorsport-border bg-[#08090E] px-3 py-2 sm:px-4 sm:py-2.5 text-center">
               <div className="text-[10px] uppercase text-slate-400">
                 Overall
               </div>
-              <div className="font-display text-xl font-black text-white">
+              <div className="font-display text-lg sm:text-xl font-black text-white">
                 {driver.attributes.overall}
               </div>
             </div>
@@ -195,10 +195,9 @@ export function CareerClient({
 
         {/* Barra de XP */}
         <div className="mt-5 rounded-xl border border-motorsport-border bg-[#08090E] p-3.5">
-          <div className="mb-1.5 flex items-center justify-between text-xs">
+          <div className="mb-1.5 flex flex-wrap items-center justify-between gap-1 text-xs">
             <span className="font-bold uppercase text-slate-300">
-              Experiência Acumulada no Nível {driver.level} (+2 pontos de
-              atributo a cada novo nível)
+              Experiência no Nível {driver.level} (+2 pts a cada nível)
             </span>
             <span className="font-mono font-bold text-emerald-400">
               {driver.xp} / {nextLevelXp} XP ({xpPct}%)

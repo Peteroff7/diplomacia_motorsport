@@ -138,29 +138,29 @@ export function Navbar({
       <header className="sticky top-0 z-40 border-b border-motorsport-border bg-[#08090E]/95 backdrop-blur-md">
         <div className="h-1 w-full bg-gradient-to-r from-motorsport-red via-red-500 to-amber-500" />
 
-        <div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-3">
+        <div className="mx-auto flex max-w-7xl items-center justify-between gap-2 px-3 py-2.5 sm:px-4 sm:py-3">
           {/* Identidade Visual Diplomacia Motorsport */}
-          <Link href="/" className="flex items-center gap-3 group">
-            <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-motorsport-red font-display text-lg font-black tracking-tighter text-white shadow-lg shadow-red-950/60 transition-transform group-hover:scale-105">
+          <Link href="/" className="flex min-w-0 items-center gap-2.5 sm:gap-3 group">
+            <div className="flex h-9 w-9 sm:h-10 sm:w-10 shrink-0 items-center justify-center rounded-lg bg-motorsport-red font-display text-sm sm:text-lg font-black tracking-tighter text-white shadow-lg shadow-red-950/60 transition-transform group-hover:scale-105">
               DM
             </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <span className="font-display text-base font-black uppercase tracking-wider text-white">
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+                <span className="font-display text-xs sm:text-base font-black uppercase tracking-wider text-white truncate">
                   Diplomacia
                 </span>
-                <span className="rounded bg-motorsport-red/20 px-1.5 py-0.5 font-display text-[11px] font-bold uppercase tracking-widest text-red-400 border border-red-500/30">
+                <span className="rounded bg-motorsport-red/20 px-1.5 py-0.5 font-display text-[9px] sm:text-[11px] font-bold uppercase tracking-widest text-red-400 border border-red-500/30">
                   Motorsport
                 </span>
               </div>
-              <p className="text-[11px] text-slate-400">
+              <p className="hidden sm:block text-[11px] text-slate-400">
                 Campeonato Oficial de Fórmula 1 • Temporada I
               </p>
             </div>
           </Link>
 
           {/* Seletor de Sessão de Jogador Ativo */}
-          <div className="relative flex items-center gap-2">
+          <div className="relative flex shrink-0 items-center gap-1.5 sm:gap-2">
             {isAdminAuthenticated && (
               <Link
                 href="/admin"
@@ -172,23 +172,28 @@ export function Navbar({
             )}
 
             <button
-              onClick={() => setDropdownOpen(!dropdownOpen)}
+              onClick={() => {
+                setMobileMenuOpen(false);
+                setDropdownOpen(!dropdownOpen);
+              }}
               disabled={loading}
-              className="flex items-center gap-2.5 rounded-lg border border-motorsport-border bg-motorsport-surface px-3 py-1.5 text-left text-xs transition hover:border-slate-600"
+              className="flex max-w-[155px] sm:max-w-none items-center gap-2 rounded-lg border border-motorsport-border bg-motorsport-surface px-2.5 py-1.5 sm:px-3 text-left text-xs transition hover:border-slate-600"
             >
               <span
-                className="h-2.5 w-2.5 rounded-full"
+                className="h-2 w-2 sm:h-2.5 sm:w-2.5 shrink-0 rounded-full"
                 style={{
                   backgroundColor:
                     activeUser?.ownedTeam?.primaryColor || "#10B981",
                 }}
               />
-              <div>
+              <div className="min-w-0">
                 <div className="flex items-center gap-1.5 font-semibold text-white">
-                  <span>{activeUser?.name || "Selecionar Jogador"}</span>
+                  <span className="truncate text-[11px] sm:text-xs">
+                    {activeUser?.name || "Conta / Login"}
+                  </span>
                   {activeUser?.ownedTeam && (
                     <span
-                      className="rounded px-1.5 py-0.2 text-[10px] font-bold text-white"
+                      className="hidden sm:inline-block shrink-0 rounded px-1.5 py-0.2 text-[10px] font-bold text-white"
                       style={{
                         backgroundColor: activeUser.ownedTeam.primaryColor,
                       }}
@@ -197,16 +202,16 @@ export function Navbar({
                     </span>
                   )}
                   {activeUser?.driver && (
-                    <span className="font-mono text-[10px] text-slate-400">
+                    <span className="hidden lg:inline-block shrink-0 font-mono text-[10px] text-slate-400">
                       #{activeUser.driver.number} {activeUser.driver.code}
                     </span>
                   )}
                 </div>
-                <div className="text-[10px] text-slate-400">
+                <div className="hidden sm:block text-[10px] text-slate-400">
                   Trocar Jogador Ativo
                 </div>
               </div>
-              <ChevronDown className="h-3.5 w-3.5 text-slate-400" />
+              <ChevronDown className="h-3.5 w-3.5 shrink-0 text-slate-400" />
             </button>
 
             <button
@@ -218,8 +223,11 @@ export function Navbar({
             </button>
 
             <button
-              onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-              className="md:hidden flex items-center justify-center rounded-lg border border-motorsport-border bg-motorsport-surface p-2 text-slate-300 hover:text-white"
+              onClick={() => {
+                setDropdownOpen(false);
+                setMobileMenuOpen(!mobileMenuOpen);
+              }}
+              className="md:hidden flex h-8 w-8 items-center justify-center rounded-lg border border-motorsport-border bg-motorsport-surface text-slate-300 hover:text-white"
               aria-label="Abrir menu de navegação"
             >
               {mobileMenuOpen ? (
@@ -230,57 +238,63 @@ export function Navbar({
             </button>
 
             {dropdownOpen && (
-              <div className="absolute right-0 top-12 z-50 w-80 rounded-xl border border-motorsport-border bg-[#10131C] p-2 shadow-2xl">
-                <div className="mb-1.5 flex items-center justify-between border-b border-motorsport-border px-2 pb-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+              <div className="fixed inset-x-3 top-14 sm:absolute sm:inset-x-auto sm:right-0 sm:top-12 z-50 sm:w-80 rounded-xl border border-motorsport-border bg-[#10131C] p-3 shadow-2xl">
+                <div className="mb-2 flex items-center justify-between border-b border-motorsport-border px-1 pb-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
                   <span>Jogadores Cadastrados</span>
                   <button
                     onClick={() => setDropdownOpen(false)}
                     className="text-slate-400 hover:text-white"
                   >
-                    <X className="h-3.5 w-3.5" />
+                    <X className="h-4 w-4" />
                   </button>
                 </div>
-                <div className="max-h-72 space-y-1 overflow-y-auto pr-1">
-                  {allUsers.map((u) => {
-                    const isCurrent = u.id === activeUser?.id;
-                    return (
-                      <button
-                        key={u.id}
-                        onClick={() => handleSwitchUser(u.id)}
-                        className={`flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left text-xs transition ${
-                          isCurrent
-                            ? "bg-motorsport-red/20 border border-motorsport-red/40 text-white"
-                            : "hover:bg-slate-800/70 text-slate-300"
-                        }`}
-                      >
-                        <div className="truncate pr-2">
-                          <div className="flex items-center gap-1.5 font-medium">
-                            <UserCheck className="h-3.5 w-3.5 shrink-0 text-slate-400" />
-                            <span className="truncate">{u.name}</span>
+                <div className="max-h-64 space-y-1 overflow-y-auto pr-1">
+                  {allUsers.length === 0 ? (
+                    <div className="py-4 text-center text-xs text-slate-400">
+                      Nenhum jogador cadastrado ainda.
+                    </div>
+                  ) : (
+                    allUsers.map((u) => {
+                      const isCurrent = u.id === activeUser?.id;
+                      return (
+                        <button
+                          key={u.id}
+                          onClick={() => handleSwitchUser(u.id)}
+                          className={`flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left text-xs transition ${
+                            isCurrent
+                              ? "bg-motorsport-red/20 border border-motorsport-red/40 text-white"
+                              : "hover:bg-slate-800/70 text-slate-300"
+                          }`}
+                        >
+                          <div className="truncate pr-2">
+                            <div className="flex items-center gap-1.5 font-medium">
+                              <UserCheck className="h-3.5 w-3.5 shrink-0 text-slate-400" />
+                              <span className="truncate">{u.name}</span>
+                            </div>
+                            <div className="mt-0.5 text-[10px] text-slate-400 truncate">
+                              {u.ownedTeam && u.driver
+                                ? `Proprietário & Piloto (${u.ownedTeam.name})`
+                                : u.ownedTeam
+                                ? `Escuderia: ${u.ownedTeam.name} (${u.ownedTeam.status})`
+                                : u.driver
+                                ? `Piloto #${u.driver.number} (${u.driver.code})`
+                                : "Jogador sem escuderia/piloto"}
+                            </div>
                           </div>
-                          <div className="mt-0.5 text-[10px] text-slate-400">
-                            {u.ownedTeam && u.driver
-                              ? `Proprietário & Piloto (${u.ownedTeam.name} - ${u.ownedTeam.status})`
-                              : u.ownedTeam
-                              ? `Escuderia: ${u.ownedTeam.name} (${u.ownedTeam.status})`
-                              : u.driver
-                              ? `Piloto #${u.driver.number} (${u.driver.code})`
-                              : "Jogador sem escuderia/piloto"}
-                          </div>
-                        </div>
-                        {u.ownedTeam && (
-                          <span
-                            className="shrink-0 rounded px-1.5 py-0.5 font-mono text-[10px] font-bold text-white"
-                            style={{
-                              backgroundColor: u.ownedTeam.primaryColor,
-                            }}
-                          >
-                            {u.ownedTeam.shortName}
-                          </span>
-                        )}
-                      </button>
-                    );
-                  })}
+                          {u.ownedTeam && (
+                            <span
+                              className="shrink-0 rounded px-1.5 py-0.5 font-mono text-[10px] font-bold text-white"
+                              style={{
+                                backgroundColor: u.ownedTeam.primaryColor,
+                              }}
+                            >
+                              {u.ownedTeam.shortName}
+                            </span>
+                          )}
+                        </button>
+                      );
+                    })
+                  )}
                 </div>
                 <div className="mt-2 border-t border-motorsport-border pt-2">
                   <button
@@ -288,10 +302,10 @@ export function Navbar({
                       setDropdownOpen(false);
                       setRegisterModalOpen(true);
                     }}
-                    className="flex w-full items-center justify-center gap-1.5 rounded-lg bg-motorsport-red/90 py-1.5 text-xs font-bold text-white hover:bg-motorsport-red"
+                    className="flex w-full items-center justify-center gap-1.5 rounded-lg bg-motorsport-red py-2 text-xs font-bold uppercase text-white hover:bg-red-700"
                   >
                     <PlusCircle className="h-3.5 w-3.5" />
-                    <span>Cadastrar Novo Jogador</span>
+                    <span>Criar Login / Entrar na Conta</span>
                   </button>
                 </div>
               </div>
@@ -299,9 +313,9 @@ export function Navbar({
           </div>
         </div>
 
-        {/* Barra de Navegação Desktop (Scroll horizontal estilizado) */}
-        <nav className="border-t border-motorsport-border/70 bg-[#0B0E16]">
-          <div className="mx-auto flex max-w-7xl items-center gap-1 overflow-x-auto px-4 py-1.5 scrollbar-thin scrollbar-thumb-slate-700">
+        {/* Barra de Navegação Desktop (Oculta no Mobile para não duplicar HUD) */}
+        <nav className="hidden md:block border-t border-motorsport-border/70 bg-[#0B0E16]">
+          <div className="mx-auto flex max-w-7xl items-center gap-1 overflow-x-auto px-4 py-1.5">
             {NAV_ITEMS.map((item) => {
               const Icon = item.icon;
               const isActive =
@@ -327,10 +341,13 @@ export function Navbar({
           </div>
         </nav>
 
-        {/* Menu Dropdown Mobile Expandido */}
+        {/* Menu Gaveta Mobile Expandido */}
         {mobileMenuOpen && (
-          <div className="md:hidden border-t border-motorsport-border bg-[#0B0E16]/98 px-4 py-3 shadow-2xl backdrop-blur-md">
-            <div className="grid grid-cols-2 gap-2 pb-3 border-b border-motorsport-border">
+          <div className="md:hidden border-t border-motorsport-border bg-[#0B0E16]/98 px-3 py-3 shadow-2xl backdrop-blur-md">
+            <div className="mb-2 text-[10px] font-bold uppercase tracking-widest text-slate-400 px-1">
+              Todas as Seções do Campeonato
+            </div>
+            <div className="grid grid-cols-3 gap-1.5 pb-3 border-b border-motorsport-border">
               {NAV_ITEMS.map((item) => {
                 const Icon = item.icon;
                 const isActive =
@@ -343,14 +360,14 @@ export function Navbar({
                     key={item.href}
                     href={item.href}
                     onClick={() => setMobileMenuOpen(false)}
-                    className={`flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-semibold uppercase tracking-wider transition ${
+                    className={`flex flex-col items-center justify-center gap-1 rounded-xl p-2.5 text-center text-[10px] font-bold uppercase tracking-wide transition ${
                       isActive
-                        ? "bg-motorsport-red text-white"
+                        ? "bg-motorsport-red text-white shadow"
                         : "bg-motorsport-surface border border-motorsport-border/60 text-slate-300 hover:text-white"
                     }`}
                   >
                     <Icon className="h-4 w-4 shrink-0" />
-                    <span className="truncate">{item.label}</span>
+                    <span className="truncate w-full">{item.label}</span>
                   </Link>
                 );
               })}
@@ -362,20 +379,20 @@ export function Navbar({
                   setMobileMenuOpen(false);
                   setRegisterModalOpen(true);
                 }}
-                className="flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-motorsport-red/90 py-2 text-xs font-bold uppercase text-white hover:bg-motorsport-red"
+                className="flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-motorsport-red py-2.5 text-xs font-bold uppercase text-white hover:bg-red-700"
               >
                 <PlusCircle className="h-4 w-4" />
-                <span>Novo Jogador</span>
+                <span>Criar Login / Entrar</span>
               </button>
 
               {isAdminAuthenticated && (
                 <Link
                   href="/admin"
                   onClick={() => setMobileMenuOpen(false)}
-                  className="inline-flex items-center gap-1 rounded-lg border border-amber-500/40 bg-amber-500/15 px-3 py-2 text-xs font-bold uppercase text-amber-300"
+                  className="inline-flex items-center gap-1 rounded-xl border border-amber-500/40 bg-amber-500/15 px-3 py-2.5 text-xs font-bold uppercase text-amber-300"
                 >
                   <Lock className="h-3.5 w-3.5" />
-                  <span>Painel Admin</span>
+                  <span>Admin</span>
                 </Link>
               )}
             </div>
@@ -383,8 +400,8 @@ export function Navbar({
         )}
       </header>
 
-      {/* Barra de Navegação Fixa Inferior Mobile (Bottom Navigation Bar) */}
-      <div className="fixed inset-x-0 bottom-0 z-40 flex items-center justify-around border-t border-motorsport-border/80 bg-[#08090E]/95 py-2 px-1 backdrop-blur-md md:hidden">
+      {/* Barra de Navegação Fixa Inferior Mobile (Bottom HUD) */}
+      <div className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-6 border-t border-motorsport-border/90 bg-[#08090E]/95 py-1.5 px-1 backdrop-blur-md md:hidden">
         {[
           { href: "/", label: "Início", icon: Flag },
           { href: "/championship", label: "Tabela", icon: Trophy },
@@ -402,17 +419,42 @@ export function Navbar({
             <Link
               key={item.href}
               href={item.href}
-              className={`flex flex-col items-center justify-center py-1 px-2 rounded-lg text-[10px] font-bold uppercase tracking-wider transition ${
+              onClick={() => setMobileMenuOpen(false)}
+              className={`flex flex-col items-center justify-center py-1 rounded-lg text-[9px] font-bold uppercase tracking-tight transition ${
                 isActive
                   ? "text-motorsport-red font-black"
                   : "text-slate-400 hover:text-white"
               }`}
             >
-              <Icon className={`h-4 w-4 mb-0.5 ${isActive ? "text-motorsport-red" : "text-slate-400"}`} />
-              <span>{item.label}</span>
+              <Icon
+                className={`h-4 w-4 mb-0.5 ${
+                  isActive ? "text-motorsport-red" : "text-slate-400"
+                }`}
+              />
+              <span className="truncate">{item.label}</span>
             </Link>
           );
         })}
+
+        <button
+          type="button"
+          onClick={() => {
+            setDropdownOpen(false);
+            setMobileMenuOpen(!mobileMenuOpen);
+          }}
+          className={`flex flex-col items-center justify-center py-1 rounded-lg text-[9px] font-bold uppercase tracking-tight transition ${
+            mobileMenuOpen
+              ? "text-motorsport-red font-black"
+              : "text-slate-400 hover:text-white"
+          }`}
+        >
+          <Menu
+            className={`h-4 w-4 mb-0.5 ${
+              mobileMenuOpen ? "text-motorsport-red" : "text-slate-400"
+            }`}
+          />
+          <span>Seções</span>
+        </button>
       </div>
 
       {/* Modal de Cadastro / Login de Jogador */}

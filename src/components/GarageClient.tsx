@@ -180,28 +180,28 @@ export function GarageClient({
             </p>
           </div>
 
-          <div className="flex flex-wrap gap-3">
-            <div className="rounded-xl border border-motorsport-border bg-[#08090E] px-4 py-2.5 text-center">
-              <div className="text-[10px] uppercase text-slate-400">
-                Orçamento Disponível
+          <div className="grid grid-cols-3 gap-2 sm:flex sm:flex-wrap sm:gap-3">
+            <div className="rounded-xl border border-motorsport-border bg-[#08090E] px-2.5 py-2 sm:px-4 sm:py-2.5 text-center">
+              <div className="text-[9px] sm:text-[10px] uppercase text-slate-400">
+                Orçamento
               </div>
-              <div className="font-mono text-base font-bold text-emerald-400">
+              <div className="font-mono text-xs sm:text-base font-bold text-emerald-400 truncate">
                 $ {team.budget.toLocaleString("pt-BR")}
               </div>
             </div>
-            <div className="rounded-xl border border-motorsport-border bg-[#08090E] px-4 py-2.5 text-center">
-              <div className="text-[10px] uppercase text-slate-400">
-                Teto de Desenvolvimento
+            <div className="rounded-xl border border-motorsport-border bg-[#08090E] px-2.5 py-2 sm:px-4 sm:py-2.5 text-center">
+              <div className="text-[9px] sm:text-[10px] uppercase text-slate-400">
+                Teto P&D
               </div>
-              <div className="font-mono text-base font-bold text-amber-400">
-                {car.seasonDevPoints} / {maxDevPointsPerTeam} pts
+              <div className="font-mono text-xs sm:text-base font-bold text-amber-400">
+                {car.seasonDevPoints}/{maxDevPointsPerTeam} pts
               </div>
             </div>
-            <div className="rounded-xl border border-motorsport-border bg-[#08090E] px-4 py-2.5 text-center">
-              <div className="text-[10px] uppercase text-slate-400">
-                Overall do Carro
+            <div className="rounded-xl border border-motorsport-border bg-[#08090E] px-2.5 py-2 sm:px-4 sm:py-2.5 text-center">
+              <div className="text-[9px] sm:text-[10px] uppercase text-slate-400">
+                Overall
               </div>
-              <div className="font-display text-xl font-black text-white">
+              <div className="font-display text-base sm:text-xl font-black text-white">
                 {car.overall}
               </div>
             </div>
@@ -264,7 +264,7 @@ export function GarageClient({
                 />
               </div>
 
-              <div className="flex items-center justify-between border-t border-motorsport-border pt-3 text-xs">
+              <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between border-t border-motorsport-border pt-3 text-xs">
                 <div className="font-mono text-slate-300">
                   Custo P&D (+1 pt):{" "}
                   <strong className="text-emerald-400">
@@ -275,7 +275,7 @@ export function GarageClient({
                 <button
                   onClick={() => handleUpgrade(item.key)}
                   disabled={!canAfford || loadingAttr === item.key}
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-motorsport-red px-4 py-2 text-xs font-bold uppercase text-white transition hover:bg-red-700 disabled:opacity-40"
+                  className="inline-flex w-full sm:w-auto items-center justify-center gap-1.5 rounded-xl bg-motorsport-red px-4 py-2.5 sm:py-2 text-xs font-bold uppercase text-white transition hover:bg-red-700 disabled:opacity-40"
                 >
                   <Plus className="h-3.5 w-3.5" />
                   <span>
