@@ -1,0 +1,483 @@
+import { NextRequest, NextResponse } from "next/server";
+import { prisma } from "@/lib/prisma";
+import { getAdminUser } from "@/lib/session";
+import {
+  applyRacePenalty,
+  executeRaceSimulation,
+  homologateRaceResults,
+  prepareRaceQualifying,
+  suspendRace,
+} from "@/lib/race-service";
+import { recalculateSeasonStandings } from "@/lib/standings";
+
+export async function POST(req: NextRequest) {
+  try {
+    const admin = await getAdminUser();
+    if (!admin) {
+      return NextResponse.json(
+        {
+          error:
+            "Acesso negado. Faça login administrativo com admin@dpmotor.com na rota /admin.",
+        },
+        { status: 401 }
+      );
+    }
+
+    const adminId = admin.id;
+    const body = await req.json();
+    const { action } = body;
+
+    // 1. GERENCIAMENTO DE SOLICITAÇÕES DE ESCUDERIAS (Melhoria 1)
+    if (action === "AUTHORIZE_TEAM_REQUEST") {
+      const { teamId } = body;
+      const team = await prisma.team.findUnique({
+        where: { id: teamId },
+        include: { owner: true },
+      });
+      if (!team) {
+        return NextResponse.json(
+          { error: "Solicitação de escuderia não encontrada." },
+          { status: 404 }
+        );
+      }
+
+      const prevStatus = team.status;
+      const updated = await prisma.team.update({
+        where: { id: teamId },
+        data: {
+          status: "AWAITING_PAYMENT",
+          approvedAt: new Date(),
+          rejectionReason: null,
+        },
+      });
+
+      await prisma.auditLog.create({
+        data: {
+          adminId,
+          actionType: "TEAM_APPROVED",
+          targetEntity: "Team",
+          targetId: team.id,
+          summary: `Solicitação da escuderia '${team.name}' (${team.shortName}) autorizada. Estado alterado para 'Aguardando pagamento'.`,
+          previousState: JSON.stringify({ status: prevStatus }),
+          newState: JSON.stringify({ status: "AWAITING_PAYMENT" }),
+          reason: `Autorização administrativa para ${team.owner.name} realizar pagamento no Diplomacia.`,
+        },
+      });
+
+      return NextResponse.json({ success: true, team: updated });
+    }
+
+    if (action === "CONFIRM_TEAM_PAYMENT") {
+      const { teamId } = body;
+      const team = await prisma.team.findUnique({
+        where: { id: teamId },
+        include: {
+          owner: { include: { driver: true } },
+          cars: true,
+        },
+      });
+      if (!team) {
+        return NextResponse.json(
+          { error: "Solicitação de escuderia não encontrada." },
+          { status: 404 }
+        );
+      }
+
+      if (team.status !== "AWAITING_PAYMENT") {
+        return NextResponse.json(
+          {
+            error:
+              "A solicitação precisa estar no estado 'Aguardando pagamento' antes da confirmação.",
+          },
+          { status: 400 }
+        );
+      }
+
+      const activeSeason = await prisma.season.findFirst({
+        where: { status: "ACTIVE" },
+      });
+      if (!activeSeason) {
+        return NextResponse.json(
+          { error: "Nenhuma temporada ativa encontrada." },
+          { status: 400 }
+        );
+      }
+
+      const approvedCount = await prisma.team.count({
+        where: { status: "APPROVED" },
+      });
+      if (approvedCount >= activeSeason.maxTeams) {
+        return NextResponse.json(
+          {
+            error: `Todas as ${activeSeason.maxTeams} vagas do grid já estão preenchidas.`,
+          },
+          { status: 400 }
+        );
+      }
+
+      const prevStatus = team.status;
+      const updated = await prisma.team.update({
+        where: { id: team.id },
+        data: {
+          status: "APPROVED",
+          paymentConfirmedAt: new Date(),
+          rejectionReason: null,
+        },
+      });
+
+      // Cria oficialmente o carro da escuderia se ainda não existir
+      if (team.cars.length === 0) {
+        await prisma.car.create({
+          data: {
+            teamId: team.id,
+            seasonId: activeSeason.id,
+            modelName: team.requestedCarModel || `${team.shortName}-26`,
+            aerodynamics: 60,
+            engine: 60,
+            tires: 60,
+            chassis: 60,
+            overall: 60,
+            seasonDevPoints: 0,
+          },
+        });
+      }
+
+      // Se o proprietário solicitou ser piloto titular #1 e possui perfil de piloto
+      if (team.requestedJoinAsDriver && team.owner.driver) {
+        await prisma.driver.update({
+          where: { id: team.owner.driver.id },
+          data: {
+            teamId: team.id,
+            isTitular: true,
+          },
+        });
+      }
+
+      await recalculateSeasonStandings(activeSeason.id);
+
+      await prisma.auditLog.create({
+        data: {
+          adminId,
+          actionType: "TEAM_PAYMENT_CONFIRMED",
+          targetEntity: "Team",
+          targetId: team.id,
+          summary: `Pagamento manual confirmado ($ ${activeSeason.teamCreationCost.toLocaleString(
+            "pt-BR"
+          )})! Escuderia '${team.name}' (${team.shortName}) oficialmente Aprovada e liberada no grid.`,
+          previousState: JSON.stringify({ status: prevStatus }),
+          newState: JSON.stringify({
+            status: "APPROVED",
+            paymentConfirmedAt: updated.paymentConfirmedAt,
+          }),
+          reason:
+            "Confirmação administrativa de pagamento realizado manualmente no jogo Diplomacia.",
+        },
+      });
+
+      return NextResponse.json({ success: true, team: updated });
+    }
+
+    if (action === "REJECT_TEAM_REQUEST") {
+      const { teamId, reason } = body;
+      if (!reason || String(reason).trim().length < 4) {
+        return NextResponse.json(
+          {
+            error:
+              "Informe a justificativa de rejeição da solicitação para registro histórico.",
+          },
+          { status: 400 }
+        );
+      }
+
+      const team = await prisma.team.findUnique({ where: { id: teamId } });
+      if (!team) {
+        return NextResponse.json(
+          { error: "Solicitação não encontrada." },
+          { status: 404 }
+        );
+      }
+
+      const prevStatus = team.status;
+      const updated = await prisma.team.update({
+        where: { id: team.id },
+        data: {
+          status: "REJECTED",
+          rejectionReason: String(reason).trim(),
+        },
+      });
+
+      await prisma.auditLog.create({
+        data: {
+          adminId,
+          actionType: "TEAM_REJECTED",
+          targetEntity: "Team",
+          targetId: team.id,
+          summary: `Solicitação da escuderia '${team.name}' (${team.shortName}) REJEITADA.`,
+          previousState: JSON.stringify({ status: prevStatus }),
+          newState: JSON.stringify({
+            status: "REJECTED",
+            rejectionReason: updated.rejectionReason,
+          }),
+          reason: String(reason).trim(),
+        },
+      });
+
+      return NextResponse.json({ success: true, team: updated });
+    }
+
+    if (action === "TOGGLE_SINGLE_DRIVER_EXCEPTION") {
+      const { teamId, allowException } = body;
+      const team = await prisma.team.findUnique({ where: { id: teamId } });
+      if (!team) {
+        return NextResponse.json(
+          { error: "Escuderia não encontrada." },
+          { status: 404 }
+        );
+      }
+
+      const updated = await prisma.team.update({
+        where: { id: teamId },
+        data: { allowSingleDriverException: Boolean(allowException) },
+      });
+
+      await prisma.auditLog.create({
+        data: {
+          adminId,
+          actionType: "TEAM_STATUS",
+          targetEntity: "Team",
+          targetId: team.id,
+          summary: `Exceção administrativa de piloto único para '${team.name}': ${
+            updated.allowSingleDriverException ? "ATIVADA" : "DESATIVADA"
+          }.`,
+          reason: "Deliberação administrativa sobre requisito de 2 pilotos titulares.",
+        },
+      });
+
+      return NextResponse.json({ success: true, team: updated });
+    }
+
+    // 2. DIREÇÃO DE PROVA & SIMULAÇÃO
+    if (action === "PREPARE_QUALY") {
+      const { raceId } = body;
+      const qualy = await prepareRaceQualifying(raceId, adminId);
+      return NextResponse.json({ success: true, qualifying: qualy });
+    }
+
+    if (action === "SIMULATE_RACE") {
+      const { raceId } = body;
+      const sim = await executeRaceSimulation(raceId, adminId);
+      return NextResponse.json({
+        success: true,
+        winner: sim.results[0]?.driverName,
+      });
+    }
+
+    if (action === "HOMOLOGATE_RACE") {
+      const { raceId } = body;
+      await homologateRaceResults(raceId, adminId);
+      return NextResponse.json({ success: true });
+    }
+
+    if (action === "SUSPEND_RACE") {
+      const { raceId, reason } = body;
+      if (!reason || String(reason).trim().length < 5) {
+        return NextResponse.json(
+          {
+            error:
+              "Informe a justificativa técnica para o registro de auditoria.",
+          },
+          { status: 400 }
+        );
+      }
+      await suspendRace(raceId, String(reason).trim(), adminId);
+      return NextResponse.json({ success: true });
+    }
+
+    if (action === "APPLY_PENALTY") {
+      const { raceId, driverId, penaltySeconds, disqualify, reason } = body;
+      if (!reason || String(reason).trim().length < 4) {
+        return NextResponse.json(
+          {
+            error:
+              "É obrigatório registrar o motivo da punição/correção para a auditoria.",
+          },
+          { status: 400 }
+        );
+      }
+      await applyRacePenalty({
+        raceId,
+        driverId,
+        penaltySeconds: Number(penaltySeconds || 0),
+        disqualify: Boolean(disqualify),
+        reason: String(reason).trim(),
+        adminId,
+      });
+      return NextResponse.json({ success: true });
+    }
+
+    if (action === "UPDATE_RACE_CONFIG") {
+      const { raceId, weather, scheduledAt } = body;
+      const race = await prisma.race.findUnique({ where: { id: raceId } });
+      if (!race) {
+        return NextResponse.json(
+          { error: "Corrida não encontrada." },
+          { status: 404 }
+        );
+      }
+      if (race.status === "HOMOLOGATED") {
+        return NextResponse.json(
+          { error: "Corrida homologada não pode ter clima ou horário alterado." },
+          { status: 400 }
+        );
+      }
+      await prisma.race.update({
+        where: { id: raceId },
+        data: {
+          weather: weather || race.weather,
+          scheduledAt: scheduledAt ? new Date(scheduledAt) : race.scheduledAt,
+        },
+      });
+      return NextResponse.json({ success: true });
+    }
+
+    if (action === "TOGGLE_SEASON_CONFIG") {
+      const {
+        seasonId,
+        registrationOpen,
+        maxTeams,
+        teamCreationCost,
+        maxDevPointsPerTeam,
+        maxAttrPointsPerDriver,
+        regulationSummary,
+      } = body;
+      const updated = await prisma.season.update({
+        where: { id: seasonId },
+        data: {
+          registrationOpen: Boolean(registrationOpen),
+          maxTeams: Number(maxTeams || 10),
+          teamCreationCost:
+            teamCreationCost !== undefined
+              ? Math.max(0, Number(teamCreationCost))
+              : undefined,
+          maxDevPointsPerTeam: Number(maxDevPointsPerTeam || 24),
+          maxAttrPointsPerDriver: Number(maxAttrPointsPerDriver || 15),
+          regulationSummary: String(regulationSummary || ""),
+        },
+      });
+
+      await prisma.auditLog.create({
+        data: {
+          adminId,
+          actionType: "SEASON_CONFIG",
+          targetEntity: "Season",
+          targetId: seasonId,
+          summary: `Regulamento atualizado (Inscrições: ${
+            updated.registrationOpen ? "Abertas" : "Fechadas"
+          }, Vagas: ${
+            updated.maxTeams
+          }, Taxa Criação Escuderia: $ ${updated.teamCreationCost.toLocaleString(
+            "pt-BR"
+          )}).`,
+          reason: "Atualização administrativa de regulamento, vagas e valor de criação de escuderia.",
+        },
+      });
+
+      return NextResponse.json({ success: true, season: updated });
+    }
+
+    if (action === "CREATE_CIRCUIT") {
+      const {
+        name,
+        country,
+        countryCode,
+        city,
+        lengthKm,
+        laps,
+        corners,
+        baseLapTimeMs,
+        straightRatio,
+        overtakingDifficulty,
+        tireWearRate,
+        weightAero,
+        weightEngine,
+        weightTires,
+        weightChassis,
+      } = body;
+
+      const circuit = await prisma.circuit.create({
+        data: {
+          name: String(name).trim(),
+          country: String(country).trim(),
+          countryCode: String(countryCode || "BR")
+            .toUpperCase()
+            .slice(0, 2),
+          city: String(city || country).trim(),
+          lengthKm: Number(lengthKm || 4.5),
+          laps: Number(laps || 35),
+          corners: Number(corners || 15),
+          baseLapTimeMs: Number(baseLapTimeMs || 78000),
+          straightRatio: Number(straightRatio || 0.55),
+          overtakingDifficulty: Number(overtakingDifficulty || 50),
+          tireWearRate: Number(tireWearRate || 55),
+          weightAero: Number(weightAero || 0.25),
+          weightEngine: Number(weightEngine || 0.25),
+          weightTires: Number(weightTires || 0.25),
+          weightChassis: Number(weightChassis || 0.25),
+          svgPath:
+            "M 40 140 L 75 55 L 220 45 L 255 125 L 180 165 L 90 155 L 40 140 Z",
+        },
+      });
+
+      await prisma.auditLog.create({
+        data: {
+          adminId,
+          actionType: "SEASON_CONFIG",
+          targetEntity: "Circuit",
+          targetId: circuit.id,
+          summary: `Novo circuito homologado: ${circuit.name} (${circuit.country}).`,
+          reason: "Cadastro de circuito pela Administração.",
+        },
+      });
+
+      return NextResponse.json({ success: true, circuit });
+    }
+
+    if (action === "CREATE_RACE") {
+      const { seasonId, circuitId, name, scheduledAt, weather } = body;
+      const existingRaces = await prisma.race.count({ where: { seasonId } });
+      const roundNumber = existingRaces + 1;
+
+      const newRace = await prisma.race.create({
+        data: {
+          seasonId,
+          circuitId,
+          roundNumber,
+          name: String(name).trim(),
+          scheduledAt: scheduledAt ? new Date(scheduledAt) : new Date(),
+          weather: weather || "DRY",
+          status: "SCHEDULED",
+          randomSeed: `diplomacia-s1-r${roundNumber}-${Date.now()}`,
+        },
+      });
+
+      await prisma.auditLog.create({
+        data: {
+          adminId,
+          actionType: "SEASON_CONFIG",
+          targetEntity: "Race",
+          targetId: newRace.id,
+          summary: `Etapa #${roundNumber} (${newRace.name}) adicionada ao calendário oficial.`,
+          reason: "Agendamento de corrida pela Administração.",
+        },
+      });
+
+      return NextResponse.json({ success: true, race: newRace });
+    }
+
+    return NextResponse.json({ error: "Ação inválida." }, { status: 400 });
+  } catch (err: unknown) {
+    const message =
+      err instanceof Error ? err.message : "Erro na operação administrativa.";
+    return NextResponse.json({ error: message }, { status: 500 });
+  }
+}

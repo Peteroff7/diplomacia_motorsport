@@ -1,0 +1,15 @@
+# Configuração Cloudflare Pages / Workers para Diplomacia Motorsport (Melhoria 5)
+name = "diplomacia-motorsport"
+compatibility_date = "2024-11-01"
+compatibility_flags = ["nodejs_compat"]
+pages_build_output_dir = ".vercel/output/static"
+
+[vars]
+NEXT_PUBLIC_APP_VERSION = "1.1.0"
+
+# Segredos que devem ser configurados via `wrangler pages secret put` ou Painel Cloudflare:
+# - DATABASE_URL (String de conexão Neon PostgreSQL com pooler / SSL)
+# - ADMIN_EMAIL ("admin@dpmotor.com")
+# - ADMIN_PASSWORD ("DPM@_admin")
+# - ADMIN_SESSION_SECRET (Chave de assinatura do token de sessão administrativa)
+

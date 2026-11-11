@@ -1,0 +1,967 @@
+"use client";
+
+import React, { useState } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { invalidatePersistentCache } from "@/lib/persistent-cache";
+import {
+  Settings,
+  Flag,
+  ShieldAlert,
+  FileText,
+  CheckCircle2,
+  AlertTriangle,
+  PlusCircle,
+  Radio,
+  Shield,
+  LogOut,
+  DollarSign,
+  XCircle,
+} from "lucide-react";
+
+interface AdminTeamRequestRow {
+  id: string;
+  name: string;
+  shortName: string;
+  primaryColor: string;
+  secondaryColor: string;
+  status: string;
+  rejectionReason: string | null;
+  requestedCarModel: string;
+  requestedJoinAsDriver: boolean;
+  allowSingleDriverException: boolean;
+  ownerName: string;
+  ownerEmail: string;
+  titularDriversCount: number;
+  createdAt: string;
+}
+
+interface AdminRaceRow {
+  id: string;
+  roundNumber: number;
+  name: string;
+  circuitName: string;
+  weather: string;
+  status: string;
+  scheduledAt: string;
+}
+
+interface AdminDriverOption {
+  id: string;
+  name: string;
+  code: string;
+  number: number;
+  teamName: string;
+}
+
+interface AdminCircuitOption {
+  id: string;
+  name: string;
+  country: string;
+}
+
+interface AuditLogRow {
+  id: string;
+  adminName: string;
+  actionType: string;
+  targetEntity: string;
+  summary: string;
+  reason: string;
+  previousState: string | null;
+  newState: string | null;
+  createdAt: string;
+}
+
+interface AdminClientProps {
+  season: {
+    id: string;
+    name: string;
+    registrationOpen: boolean;
+    maxTeams: number;
+    teamCreationCost: number;
+    maxDevPointsPerTeam: number;
+    maxAttrPointsPerDriver: number;
+    regulationSummary: string;
+  };
+  teamRequests: AdminTeamRequestRow[];
+  races: AdminRaceRow[];
+  drivers: AdminDriverOption[];
+  circuits: AdminCircuitOption[];
+  auditLogs: AuditLogRow[];
+}
+
+export function AdminClient({
+  season,
+  teamRequests,
+  races,
+  drivers,
+  circuits,
+  auditLogs,
+}: AdminClientProps) {
+  const router = useRouter();
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+  const [success, setSuccess] = useState("");
+
+  // Estado de Justificativa de Rejeição de Escuderia
+  const [rejectingTeamId, setRejectingTeamId] = useState<string | null>(null);
+  const [rejectionReasonInput, setRejectionReasonInput] = useState("");
+
+  // Estado de Punição / Correção Auditada
+  const [penaltyRaceId, setPenaltyRaceId] = useState(races[0]?.id || "");
+  const [penaltyDriverId, setPenaltyDriverId] = useState(drivers[0]?.id || "");
+  const [penaltySeconds, setPenaltySeconds] = useState("5");
+  const [disqualify, setDisqualify] = useState(false);
+  const [penaltyReason, setPenaltyReason] = useState("");
+
+  // Estado de Suspensão de Prova
+  const [suspendRaceId, setSuspendRaceId] = useState(races[0]?.id || "");
+  const [suspendReason, setSuspendReason] = useState("");
+
+  // Estado de Regulamento, Vagas e Taxa de Criação Configurável
+  const [regOpen, setRegOpen] = useState(season.registrationOpen);
+  const [maxTeams, setMaxTeams] = useState(String(season.maxTeams));
+  const [teamCreationCost, setTeamCreationCost] = useState(
+    String(season.teamCreationCost)
+  );
+  const [maxDevPts, setMaxDevPts] = useState(
+    String(season.maxDevPointsPerTeam)
+  );
+  const [maxAttrPts, setMaxAttrPts] = useState(
+    String(season.maxAttrPointsPerDriver)
+  );
+  const [regSummary, setRegSummary] = useState(season.regulationSummary);
+
+  // Estado de Nova Etapa no Calendário
+  const [newRaceName, setNewRaceName] = useState("");
+  const [newRaceCircuitId, setNewRaceCircuitId] = useState(
+    circuits[0]?.id || ""
+  );
+  const [newRaceWeather, setNewRaceWeather] = useState("DRY");
+
+  async function callAdminApi(payload: Record<string, unknown>, okMsg: string) {
+    setError("");
+    setSuccess("");
+    setLoading(true);
+    try {
+      const res = await fetch("/api/admin", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setError(data.error || "Falha na operação administrativa.");
+      } else {
+        setSuccess(okMsg);
+        await invalidatePersistentCache();
+        router.refresh();
+      }
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function handleAdminLogout() {
+    setLoading(true);
+    try {
+      await fetch("/api/auth", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "ADMIN_LOGOUT" }),
+      });
+      router.refresh();
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  return (
+    <div className="space-y-8">
+      {/* Cabeçalho */}
+      <div className="flex flex-col justify-between gap-4 rounded-2xl border border-motorsport-border bg-motorsport-surface p-6 sm:flex-row sm:items-center">
+        <div>
+          <span className="text-xs font-bold uppercase tracking-widest text-amber-400">
+            Federação Automobilística • Direção de Prova & Auditoria (Seção 14)
+          </span>
+          <h1 className="font-display text-2xl font-black uppercase text-white">
+            Painel Administrativo do Campeonato
+          </h1>
+          <p className="mt-1 text-xs text-slate-400">
+            Autenticado como <strong>admin@dpmotor.com</strong>. Gerencie
+            solicitações de escuderias, pagamentos manuais, corridas e
+            regulamento.
+          </p>
+        </div>
+
+        <button
+          onClick={handleAdminLogout}
+          disabled={loading}
+          className="inline-flex items-center gap-2 rounded-xl border border-red-500/40 bg-red-500/15 px-4 py-2 text-xs font-bold uppercase text-red-300 hover:bg-red-500/25"
+        >
+          <LogOut className="h-4 w-4" />
+          <span>Encerrar Sessão Admin</span>
+        </button>
+      </div>
+
+      {error && (
+        <div className="rounded-xl border border-red-500/40 bg-red-500/10 p-3.5 text-xs text-red-300">
+          {error}
+        </div>
+      )}
+      {success && (
+        <div className="flex items-center gap-2 rounded-xl border border-emerald-500/40 bg-emerald-500/10 p-3.5 text-xs text-emerald-300">
+          <CheckCircle2 className="h-4 w-4" />
+          <span>{success}</span>
+        </div>
+      )}
+
+      {/* 1. GERENCIAMENTO DE SOLICITAÇÕES DE ESCUDERIAS (Melhoria 1) */}
+      <section className="rounded-2xl border border-motorsport-border bg-motorsport-surface p-6">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <Shield className="h-5 w-5 text-motorsport-red" />
+            <h2 className="font-display text-base font-bold uppercase text-white">
+              Gerenciamento de Solicitações e Aprovação de Escuderias
+            </h2>
+          </div>
+          <span className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-1 font-mono text-xs font-bold text-amber-300">
+            Valor Atual da Taxa de Criação: ${" "}
+            {season.teamCreationCost.toLocaleString("pt-BR")}
+          </span>
+        </div>
+
+        {teamRequests.length === 0 ? (
+          <div className="rounded-xl border border-dashed border-motorsport-border bg-[#0B0E17] p-8 text-center text-xs text-slate-400">
+            Nenhuma solicitação de escuderia submetida até o momento.
+          </div>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead>
+                <tr className="border-b border-motorsport-border text-[10px] uppercase text-slate-400">
+                  <th className="py-2.5 pl-2">Escuderia / Chassi</th>
+                  <th className="py-2.5">Proprietário</th>
+                  <th className="py-2.5 text-center">Pilotos Titulares</th>
+                  <th className="py-2.5 text-center">Estado Atual</th>
+                  <th className="py-2.5 text-center">Exceção 1 Piloto</th>
+                  <th className="py-2.5 pr-2 text-right">
+                    Deliberação Administrativa
+                  </th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-motorsport-border/60">
+                {teamRequests.map((t) => (
+                  <React.Fragment key={t.id}>
+                    <tr className="hover:bg-slate-800/40">
+                      <td className="py-3 pl-2">
+                        <div className="flex items-center gap-2.5">
+                          <span
+                            className="flex h-7 w-9 items-center justify-center rounded font-display text-[10px] font-black text-white"
+                            style={{ backgroundColor: t.primaryColor }}
+                          >
+                            {t.shortName}
+                          </span>
+                          <div>
+                            <div className="font-bold text-white">{t.name}</div>
+                            <div className="font-mono text-[10px] text-slate-400">
+                              Chassi: {t.requestedCarModel}
+                            </div>
+                          </div>
+                        </div>
+                      </td>
+                      <td className="py-3">
+                        <div className="font-medium text-slate-200">
+                          {t.ownerName}
+                        </div>
+                        <div className="text-[10px] text-slate-400">
+                          {t.ownerEmail}
+                        </div>
+                      </td>
+                      <td className="py-3 text-center font-mono">
+                        <span
+                          className={
+                            t.titularDriversCount === 2
+                              ? "text-emerald-400 font-bold"
+                              : "text-amber-400"
+                          }
+                        >
+                          {t.titularDriversCount} / 2
+                        </span>
+                      </td>
+                      <td className="py-3 text-center">
+                        <span
+                          className={`rounded px-2.5 py-0.5 text-[10px] font-bold uppercase ${
+                            t.status === "APPROVED"
+                              ? "bg-emerald-500/20 text-emerald-300"
+                              : t.status === "AWAITING_PAYMENT"
+                              ? "bg-amber-500/20 text-amber-300"
+                              : t.status === "REJECTED"
+                              ? "bg-red-500/20 text-red-300"
+                              : "bg-blue-500/20 text-blue-300"
+                          }`}
+                        >
+                          {t.status === "PENDING"
+                            ? "Pendente"
+                            : t.status === "AWAITING_PAYMENT"
+                            ? "Aguardando Pagamento"
+                            : t.status === "APPROVED"
+                            ? "Aprovada"
+                            : "Rejeitada"}
+                        </span>
+                        {t.rejectionReason && (
+                          <div className="mt-1 text-[10px] text-red-300">
+                            Motivo: {t.rejectionReason}
+                          </div>
+                        )}
+                      </td>
+                      <td className="py-3 text-center">
+                        <input
+                          type="checkbox"
+                          checked={t.allowSingleDriverException}
+                          onChange={(e) =>
+                            callAdminApi(
+                              {
+                                action: "TOGGLE_SINGLE_DRIVER_EXCEPTION",
+                                teamId: t.id,
+                                allowException: e.target.checked,
+                              },
+                              `Exceção administrativa atualizada para ${t.name}.`
+                            )
+                          }
+                          title="Permitir competir oficialmente mesmo com apenas 1 piloto titular"
+                          className="cursor-pointer"
+                        />
+                      </td>
+                      <td className="py-3 pr-2 text-right">
+                        <div className="flex flex-wrap justify-end gap-1.5">
+                          {(t.status === "PENDING" ||
+                            t.status === "REJECTED") && (
+                            <button
+                              onClick={() =>
+                                callAdminApi(
+                                  {
+                                    action: "AUTHORIZE_TEAM_REQUEST",
+                                    teamId: t.id,
+                                  },
+                                  `Escuderia '${t.name}' autorizada! Status alterado para 'Aguardando pagamento'.`
+                                )
+                              }
+                              disabled={loading}
+                              className="rounded-lg bg-amber-500 px-3 py-1.5 text-[11px] font-bold uppercase text-black hover:bg-amber-400"
+                            >
+                              1. Autorizar (Aguardar Pagamento)
+                            </button>
+                          )}
+
+                          {t.status === "AWAITING_PAYMENT" && (
+                            <button
+                              onClick={() =>
+                                callAdminApi(
+                                  {
+                                    action: "CONFIRM_TEAM_PAYMENT",
+                                    teamId: t.id,
+                                  },
+                                  `Pagamento confirmado! Escuderia '${t.name}' oficialmente criada e liberada no grid.`
+                                )
+                              }
+                              disabled={loading}
+                              className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-3 py-1.5 text-[11px] font-bold uppercase text-white hover:bg-emerald-500"
+                            >
+                              <DollarSign className="h-3.5 w-3.5" />
+                              <span>2. Confirmar Pagamento e Liberar</span>
+                            </button>
+                          )}
+
+                          {t.status !== "REJECTED" && (
+                            <button
+                              onClick={() => {
+                                setRejectingTeamId(
+                                  rejectingTeamId === t.id ? null : t.id
+                                );
+                                setRejectionReasonInput("");
+                              }}
+                              disabled={loading}
+                              className="inline-flex items-center gap-1 rounded-lg border border-red-500/40 bg-red-500/15 px-2.5 py-1.5 text-[11px] font-bold text-red-300 hover:bg-red-500/25"
+                            >
+                              <XCircle className="h-3.5 w-3.5" />
+                              <span>Rejeitar</span>
+                            </button>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+
+                    {rejectingTeamId === t.id && (
+                      <tr className="bg-red-950/20">
+                        <td colSpan={6} className="p-3">
+                          <form
+                            onSubmit={(e) => {
+                              e.preventDefault();
+                              callAdminApi(
+                                {
+                                  action: "REJECT_TEAM_REQUEST",
+                                  teamId: t.id,
+                                  reason: rejectionReasonInput,
+                                },
+                                `Solicitação da escuderia '${t.name}' rejeitada.`
+                              );
+                              setRejectingTeamId(null);
+                            }}
+                            className="flex flex-wrap items-center gap-2"
+                          >
+                            <input
+                              type="text"
+                              required
+                              value={rejectionReasonInput}
+                              onChange={(e) =>
+                                setRejectionReasonInput(e.target.value)
+                              }
+                              placeholder="Informe a justificativa de rejeição para o proprietário e histórico..."
+                              className="flex-1 rounded-lg border border-red-500/40 bg-[#08090E] px-3 py-1.5 text-xs text-white"
+                            />
+                            <button
+                              type="submit"
+                              className="rounded-lg bg-red-600 px-4 py-1.5 text-xs font-bold uppercase text-white hover:bg-red-500"
+                            >
+                              Confirmar Rejeição
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setRejectingTeamId(null)}
+                              className="rounded-lg border border-motorsport-border px-3 py-1.5 text-xs text-slate-300"
+                            >
+                              Cancelar
+                            </button>
+                          </form>
+                        </td>
+                      </tr>
+                    )}
+                  </React.Fragment>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+
+      {/* 2. Direção de Prova — Controle do Calendário e Simulação */}
+      <section className="rounded-2xl border border-motorsport-border bg-motorsport-surface p-6">
+        <div className="mb-4 flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <Flag className="h-5 w-5 text-motorsport-red" />
+            <h2 className="font-display text-base font-bold uppercase text-white">
+              Direção de Prova — Controle das Etapas
+            </h2>
+          </div>
+        </div>
+
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-xs">
+            <thead>
+              <tr className="border-b border-motorsport-border text-[10px] uppercase text-slate-400">
+                <th className="py-2.5 pl-2">Etapa</th>
+                <th className="py-2.5">Grande Prêmio / Circuito</th>
+                <th className="py-2.5">Clima</th>
+                <th className="py-2.5">Status Atual</th>
+                <th className="py-2.5 text-right pr-2">
+                  Ações Oficiais da Direção de Prova
+                </th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-motorsport-border/60">
+              {races.map((r) => (
+                <tr key={r.id} className="hover:bg-slate-800/40">
+                  <td className="py-3 pl-2 font-mono font-bold text-white">
+                    R#{r.roundNumber}
+                  </td>
+                  <td className="py-3">
+                    <Link
+                      href={`/races/${r.id}`}
+                      className="font-semibold text-white hover:text-red-400"
+                    >
+                      {r.name}
+                    </Link>
+                    <div className="text-[11px] text-slate-400">
+                      {r.circuitName}
+                    </div>
+                  </td>
+                  <td className="py-3 font-mono text-slate-300">{r.weather}</td>
+                  <td className="py-3">
+                    <span
+                      className={`rounded px-2 py-0.5 text-[10px] font-bold uppercase ${
+                        r.status === "HOMOLOGATED"
+                          ? "bg-emerald-500/20 text-emerald-300"
+                          : r.status === "COMPLETED"
+                          ? "bg-blue-500/20 text-blue-300"
+                          : r.status === "QUALIFYING_READY"
+                          ? "bg-amber-500/20 text-amber-300"
+                          : r.status === "SUSPENDED"
+                          ? "bg-red-500/20 text-red-300"
+                          : "bg-slate-800 text-slate-300"
+                      }`}
+                    >
+                      {r.status}
+                    </span>
+                  </td>
+                  <td className="py-3 pr-2 text-right">
+                    <div className="flex flex-wrap justify-end gap-1.5">
+                      {r.status !== "HOMOLOGATED" && (
+                        <button
+                          onClick={() =>
+                            callAdminApi(
+                              { action: "PREPARE_QUALY", raceId: r.id },
+                              `Classificação processada para ${r.name}!`
+                            )
+                          }
+                          disabled={loading}
+                          className="rounded-lg border border-amber-500/40 bg-amber-500/15 px-2.5 py-1 text-[11px] font-bold text-amber-300 hover:bg-amber-500/25"
+                        >
+                          Preparar Qualy
+                        </button>
+                      )}
+
+                      {r.status !== "HOMOLOGATED" && (
+                        <button
+                          onClick={() =>
+                            callAdminApi(
+                              { action: "SIMULATE_RACE", raceId: r.id },
+                              `Corrida ${r.name} simulada com sucesso!`
+                            )
+                          }
+                          disabled={loading}
+                          className="rounded-lg bg-motorsport-red px-2.5 py-1 text-[11px] font-bold text-white hover:bg-red-700"
+                        >
+                          Iniciar Corrida
+                        </button>
+                      )}
+
+                      {r.status === "COMPLETED" && (
+                        <button
+                          onClick={() =>
+                            callAdminApi(
+                              { action: "HOMOLOGATE_RACE", raceId: r.id },
+                              `Resultados homologados e XP creditada para ${r.name}!`
+                            )
+                          }
+                          disabled={loading}
+                          className="rounded-lg bg-emerald-600 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-emerald-500"
+                        >
+                          Homologar
+                        </button>
+                      )}
+
+                      <Link
+                        href={`/races/${r.id}`}
+                        className="inline-flex items-center gap-1 rounded-lg border border-motorsport-border bg-[#08090E] px-2.5 py-1 text-[11px] font-semibold text-slate-200 hover:text-white"
+                      >
+                        <Radio className="h-3 w-3 text-red-400" />
+                        <span>Transmissão</span>
+                      </Link>
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      {/* 3. Punições / Correções Auditadas + Regulamento + Agendamento */}
+      <div className="grid gap-6 lg:grid-cols-3">
+        {/* Aplicar Punição ou Correção Oficial */}
+        <div className="rounded-2xl border border-motorsport-border bg-motorsport-surface p-6">
+          <div className="mb-3 flex items-center gap-2">
+            <ShieldAlert className="h-5 w-5 text-red-400" />
+            <h3 className="font-display text-sm font-bold uppercase text-white">
+              Aplicar Punição / Correção Auditada
+            </h3>
+          </div>
+          <p className="mb-4 text-xs text-slate-400">
+            Aplica acréscimo de tempo ou desclassificação (DSQ), reordena a
+            classificação oficial e registra log de auditoria.
+          </p>
+
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              callAdminApi(
+                {
+                  action: "APPLY_PENALTY",
+                  raceId: penaltyRaceId,
+                  driverId: penaltyDriverId,
+                  penaltySeconds: Number(penaltySeconds),
+                  disqualify,
+                  reason: penaltyReason,
+                },
+                "Punição/correção aplicada e registrada no Log de Auditoria!"
+              );
+              setPenaltyReason("");
+            }}
+            className="space-y-3 text-xs"
+          >
+            <div>
+              <label className="mb-1 block font-semibold uppercase text-slate-300">
+                Etapa
+              </label>
+              <select
+                value={penaltyRaceId}
+                onChange={(e) => setPenaltyRaceId(e.target.value)}
+                className="w-full rounded-lg border border-motorsport-border bg-[#08090E] px-3 py-2 text-white"
+              >
+                {races.map((r) => (
+                  <option key={r.id} value={r.id}>
+                    R#{r.roundNumber} - {r.name} ({r.status})
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label className="mb-1 block font-semibold uppercase text-slate-300">
+                Piloto Infrator
+              </label>
+              <select
+                value={penaltyDriverId}
+                onChange={(e) => setPenaltyDriverId(e.target.value)}
+                className="w-full rounded-lg border border-motorsport-border bg-[#08090E] px-3 py-2 text-white"
+              >
+                {drivers.length === 0 ? (
+                  <option value="">Nenhum piloto titular inscrito</option>
+                ) : (
+                  drivers.map((d) => (
+                    <option key={d.id} value={d.id}>
+                      #{d.number} {d.name} ({d.teamName})
+                    </option>
+                  ))
+                )}
+              </select>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2">
+              <div>
+                <label className="mb-1 block font-semibold uppercase text-slate-300">
+                  Punição (Segundos)
+                </label>
+                <input
+                  type="number"
+                  value={penaltySeconds}
+                  onChange={(e) => setPenaltySeconds(e.target.value)}
+                  className="w-full rounded-lg border border-motorsport-border bg-[#08090E] px-3 py-2 font-mono text-white"
+                />
+              </div>
+              <label className="mt-5 flex items-center gap-2 text-slate-300">
+                <input
+                  type="checkbox"
+                  checked={disqualify}
+                  onChange={(e) => setDisqualify(e.target.checked)}
+                />
+                <span>Desclassificar (DSQ)</span>
+              </label>
+            </div>
+
+            <div>
+              <label className="mb-1 block font-semibold uppercase text-slate-300">
+                Justificativa Oficial (Auditoria)
+              </label>
+              <input
+                type="text"
+                required
+                value={penaltyReason}
+                onChange={(e) => setPenaltyReason(e.target.value)}
+                placeholder="Ex: Colisão evitável na curva 1 (Art. 14.2)"
+                className="w-full rounded-lg border border-motorsport-border bg-[#08090E] px-3 py-2 text-white"
+              />
+            </div>
+
+            <button
+              type="submit"
+              disabled={loading || drivers.length === 0}
+              className="w-full rounded-xl bg-motorsport-red py-2 font-bold uppercase text-white hover:bg-red-700 disabled:opacity-40"
+            >
+              Aplicar Decisão dos Comissários
+            </button>
+          </form>
+        </div>
+
+        {/* Regulamento Técnico, Vagas e Valor Configurável de Escuderia */}
+        <div className="rounded-2xl border border-motorsport-border bg-motorsport-surface p-6">
+          <div className="mb-3 flex items-center gap-2">
+            <Settings className="h-5 w-5 text-amber-400" />
+            <h3 className="font-display text-sm font-bold uppercase text-white">
+              Regulamento, Vagas & Taxa de Escuderia
+            </h3>
+          </div>
+
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              callAdminApi(
+                {
+                  action: "TOGGLE_SEASON_CONFIG",
+                  seasonId: season.id,
+                  registrationOpen: regOpen,
+                  maxTeams: Number(maxTeams),
+                  teamCreationCost: Number(teamCreationCost),
+                  maxDevPointsPerTeam: Number(maxDevPts),
+                  maxAttrPointsPerDriver: Number(maxAttrPts),
+                  regulationSummary: regSummary,
+                },
+                "Regulamento, vagas e valor de criação de escuderia atualizados!"
+              );
+            }}
+            className="space-y-3 text-xs"
+          >
+            <label className="flex items-center gap-2 rounded-lg border border-motorsport-border bg-[#08090E] p-3 text-slate-200">
+              <input
+                type="checkbox"
+                checked={regOpen}
+                onChange={(e) => setRegOpen(e.target.checked)}
+              />
+              <span>Inscrições Abertas para Solicitações de Escuderias</span>
+            </label>
+
+            <div>
+              <label className="mb-1 block font-semibold uppercase text-amber-300">
+                Valor de Criação da Escuderia ($ no Diplomacia)
+              </label>
+              <input
+                type="number"
+                min={0}
+                value={teamCreationCost}
+                onChange={(e) => setTeamCreationCost(e.target.value)}
+                className="w-full rounded-lg border border-amber-500/40 bg-[#08090E] px-3 py-2 font-mono text-white"
+              />
+            </div>
+
+            <div className="grid grid-cols-3 gap-2">
+              <div>
+                <label className="mb-1 block font-semibold text-slate-300">
+                  Máx. Equipes
+                </label>
+                <input
+                  type="number"
+                  value={maxTeams}
+                  onChange={(e) => setMaxTeams(e.target.value)}
+                  className="w-full rounded-lg border border-motorsport-border bg-[#08090E] px-2.5 py-1.5 font-mono text-white"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block font-semibold text-slate-300">
+                  Teto Carro
+                </label>
+                <input
+                  type="number"
+                  value={maxDevPts}
+                  onChange={(e) => setMaxDevPts(e.target.value)}
+                  className="w-full rounded-lg border border-motorsport-border bg-[#08090E] px-2.5 py-1.5 font-mono text-white"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block font-semibold text-slate-300">
+                  Teto Piloto
+                </label>
+                <input
+                  type="number"
+                  value={maxAttrPts}
+                  onChange={(e) => setMaxAttrPts(e.target.value)}
+                  className="w-full rounded-lg border border-motorsport-border bg-[#08090E] px-2.5 py-1.5 font-mono text-white"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="mb-1 block font-semibold uppercase text-slate-300">
+                Resumo do Regulamento Oficial
+              </label>
+              <textarea
+                rows={2}
+                value={regSummary}
+                onChange={(e) => setRegSummary(e.target.value)}
+                className="w-full rounded-lg border border-motorsport-border bg-[#08090E] p-2.5 text-white"
+              />
+            </div>
+
+            <button
+              type="submit"
+              disabled={loading}
+              className="w-full rounded-xl bg-amber-500 py-2 font-bold uppercase text-black hover:bg-amber-400"
+            >
+              Salvar Regulamento e Taxa
+            </button>
+          </form>
+        </div>
+
+        {/* Agendar Nova Corrida + Suspender Prova */}
+        <div className="space-y-6">
+          <div className="rounded-2xl border border-motorsport-border bg-motorsport-surface p-6">
+            <div className="mb-3 flex items-center gap-2">
+              <PlusCircle className="h-5 w-5 text-emerald-400" />
+              <h3 className="font-display text-sm font-bold uppercase text-white">
+                Adicionar Etapa ao Calendário
+              </h3>
+            </div>
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                callAdminApi(
+                  {
+                    action: "CREATE_RACE",
+                    seasonId: season.id,
+                    circuitId: newRaceCircuitId,
+                    name: newRaceName,
+                    weather: newRaceWeather,
+                  },
+                  "Nova etapa adicionada ao calendário!"
+                );
+                setNewRaceName("");
+              }}
+              className="space-y-2.5 text-xs"
+            >
+              <input
+                type="text"
+                required
+                value={newRaceName}
+                onChange={(e) => setNewRaceName(e.target.value)}
+                placeholder="Nome do GP (ex: GP de Hockenheim)"
+                className="w-full rounded-lg border border-motorsport-border bg-[#08090E] px-3 py-2 text-white"
+              />
+              <div className="grid grid-cols-2 gap-2">
+                <select
+                  value={newRaceCircuitId}
+                  onChange={(e) => setNewRaceCircuitId(e.target.value)}
+                  className="rounded-lg border border-motorsport-border bg-[#08090E] px-2.5 py-2 text-white"
+                >
+                  {circuits.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name}
+                    </option>
+                  ))}
+                </select>
+                <select
+                  value={newRaceWeather}
+                  onChange={(e) => setNewRaceWeather(e.target.value)}
+                  className="rounded-lg border border-motorsport-border bg-[#08090E] px-2.5 py-2 text-white"
+                >
+                  <option value="DRY">Pista Seca (DRY)</option>
+                  <option value="LIGHT_RAIN">Chuva Leve</option>
+                  <option value="HEAVY_RAIN">Chuva Forte</option>
+                  <option value="MIXED">Clima Instável</option>
+                </select>
+              </div>
+              <button
+                type="submit"
+                disabled={loading}
+                className="w-full rounded-xl bg-emerald-600 py-2 font-bold uppercase text-white hover:bg-emerald-500"
+              >
+                Agendar Etapa
+              </button>
+            </form>
+          </div>
+
+          <div className="rounded-2xl border border-motorsport-border bg-motorsport-surface p-6">
+            <div className="mb-2 flex items-center gap-2">
+              <AlertTriangle className="h-4 w-4 text-red-400" />
+              <h3 className="font-display text-xs font-bold uppercase text-white">
+                Suspender Prova (Seção 8)
+              </h3>
+            </div>
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                callAdminApi(
+                  {
+                    action: "SUSPEND_RACE",
+                    raceId: suspendRaceId,
+                    reason: suspendReason,
+                  },
+                  "Prova suspensa com registro no Log de Auditoria."
+                );
+                setSuspendReason("");
+              }}
+              className="space-y-2 text-xs"
+            >
+              <select
+                value={suspendRaceId}
+                onChange={(e) => setSuspendRaceId(e.target.value)}
+                className="w-full rounded-lg border border-motorsport-border bg-[#08090E] px-3 py-1.5 text-white"
+              >
+                {races.map((r) => (
+                  <option key={r.id} value={r.id}>
+                    R#{r.roundNumber} - {r.name}
+                  </option>
+                ))}
+              </select>
+              <input
+                type="text"
+                required
+                value={suspendReason}
+                onChange={(e) => setSuspendReason(e.target.value)}
+                placeholder="Motivo técnico obrigatório p/ auditoria"
+                className="w-full rounded-lg border border-motorsport-border bg-[#08090E] px-3 py-1.5 text-white"
+              />
+              <button
+                type="submit"
+                disabled={loading}
+                className="w-full rounded-lg border border-red-500/40 bg-red-500/15 py-1.5 font-bold uppercase text-red-300 hover:bg-red-500/25"
+              >
+                Suspender Prova
+              </button>
+            </form>
+          </div>
+        </div>
+      </div>
+
+      {/* 4. Log Imutável de Auditoria Administrativa */}
+      <section className="rounded-2xl border border-motorsport-border bg-motorsport-surface p-6">
+        <div className="mb-4 flex items-center gap-2">
+          <FileText className="h-5 w-5 text-blue-400" />
+          <h2 className="font-display text-base font-bold uppercase text-white">
+            Registro Oficial de Auditoria Imutável (AuditLog)
+          </h2>
+        </div>
+
+        {auditLogs.length === 0 ? (
+          <p className="text-xs text-slate-400">
+            Nenhuma operação administrativa registrada ainda.
+          </p>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead>
+                <tr className="border-b border-motorsport-border text-[10px] uppercase text-slate-400">
+                  <th className="py-2.5 pl-2">Data / Hora</th>
+                  <th className="py-2.5">Ação</th>
+                  <th className="py-2.5">Resumo da Operação</th>
+                  <th className="py-2.5">Justificativa / Motivo</th>
+                  <th className="py-2.5 pr-2">Responsável</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-motorsport-border/60">
+                {auditLogs.map((log) => (
+                  <tr key={log.id} className="hover:bg-slate-800/40">
+                    <td className="py-2.5 pl-2 font-mono text-[11px] text-slate-400">
+                      {new Date(log.createdAt).toLocaleString("pt-BR")}
+                    </td>
+                    <td className="py-2.5">
+                      <span className="rounded bg-slate-800 px-2 py-0.5 font-mono text-[10px] font-bold text-amber-300">
+                        {log.actionType}
+                      </span>
+                    </td>
+                    <td className="py-2.5 font-semibold text-white">
+                      {log.summary}
+                    </td>
+                    <td className="py-2.5 text-slate-300">{log.reason}</td>
+                    <td className="py-2.5 pr-2 text-slate-400">
+                      {log.adminName}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+    </div>
+  );
+}
