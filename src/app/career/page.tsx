@@ -3,6 +3,7 @@ import Link from "next/link";
 import { prisma } from "@/lib/prisma";
 import { getActiveUser } from "@/lib/session";
 import { CareerClient } from "@/components/CareerClient";
+import { DynamicSection } from "@/components/DynamicSection";
 import { Users } from "lucide-react";
 
 export const dynamic = "force-dynamic";
@@ -54,46 +55,53 @@ export default async function CareerPage() {
   }
 
   return (
-    <CareerClient
-      driver={{
-        id: driver.id,
-        name: driver.name,
-        code: driver.code,
-        number: driver.number,
-        nationality: driver.nationality,
-        level: driver.level,
-        xp: driver.xp,
-        availablePoints: driver.availablePoints,
-        seasonPointsSpent: driver.seasonPointsSpent,
-        teamName: driver.team?.name || "Agente Livre",
-        teamColor: driver.team?.primaryColor || "#E10600",
-        careerWins: driver.careerWins,
-        careerPodiums: driver.careerPodiums,
-        careerPoles: driver.careerPoles,
-        careerFastestLaps: driver.careerFastestLaps,
-        careerPoints: driver.careerPoints,
-        careerRaces: driver.careerRaces,
-        attributes: {
-          speed: driver.attributes.speed,
-          control: driver.attributes.control,
-          consistency: driver.attributes.consistency,
-          overtaking: driver.attributes.overtaking,
-          defense: driver.attributes.defense,
-          tireManagement: driver.attributes.tireManagement,
-          overall: driver.attributes.overall,
-        },
-      }}
-      maxAttrPointsPerDriver={activeSeason?.maxAttrPointsPerDriver ?? 15}
-      experienceLogs={driver.experienceHistory.map((log) => ({
-        id: log.id,
-        xpGained: log.xpGained,
-        reasonSummary: log.reasonSummary,
-        levelBefore: log.levelBefore,
-        levelAfter: log.levelAfter,
-        pointsAwarded: log.pointsAwarded,
-        createdAt: log.createdAt.toISOString(),
-      }))}
-    />
+    <DynamicSection
+      section="career"
+      loadingMessage="Conectando ao servidor..."
+      queryParams={{ driverId: driver.id }}
+      skeletonRows={3}
+    >
+      <CareerClient
+        driver={{
+          id: driver.id,
+          name: driver.name,
+          code: driver.code,
+          number: driver.number,
+          nationality: driver.nationality,
+          level: driver.level,
+          xp: driver.xp,
+          availablePoints: driver.availablePoints,
+          seasonPointsSpent: driver.seasonPointsSpent,
+          teamName: driver.team?.name || "Agente Livre",
+          teamColor: driver.team?.primaryColor || "#E10600",
+          careerWins: driver.careerWins,
+          careerPodiums: driver.careerPodiums,
+          careerPoles: driver.careerPoles,
+          careerFastestLaps: driver.careerFastestLaps,
+          careerPoints: driver.careerPoints,
+          careerRaces: driver.careerRaces,
+          attributes: {
+            speed: driver.attributes.speed,
+            control: driver.attributes.control,
+            consistency: driver.attributes.consistency,
+            overtaking: driver.attributes.overtaking,
+            defense: driver.attributes.defense,
+            tireManagement: driver.attributes.tireManagement,
+            overall: driver.attributes.overall,
+          },
+        }}
+        maxAttrPointsPerDriver={activeSeason?.maxAttrPointsPerDriver ?? 15}
+        experienceLogs={driver.experienceHistory.map((log) => ({
+          id: log.id,
+          xpGained: log.xpGained,
+          reasonSummary: log.reasonSummary,
+          levelBefore: log.levelBefore,
+          levelAfter: log.levelAfter,
+          pointsAwarded: log.pointsAwarded,
+          createdAt: log.createdAt.toISOString(),
+        }))}
+      />
+    </DynamicSection>
   );
 }
 

@@ -2,12 +2,12 @@ import React from "react";
 import Link from "next/link";
 import { prisma } from "@/lib/prisma";
 import { formatLapTime, formatTotalRaceTime } from "@/engine/simulator";
+import { DynamicSection } from "@/components/DynamicSection";
 import {
   Flag,
   Trophy,
   Radio,
   Shield,
-  Users,
   Calendar,
   Zap,
   Award,
@@ -249,250 +249,278 @@ export default async function HomePage() {
 
       {/* Pódio da Última Corrida + Manchetes/Notícias do Campeonato */}
       {lastRace && (
-        <section className="grid gap-6 lg:grid-cols-12">
-          <div className="lg:col-span-7 rounded-2xl border border-motorsport-border bg-motorsport-surface p-6">
-            <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <span className="text-[11px] font-bold uppercase tracking-widest text-emerald-400">
-                  Último Resultado Oficial • Etapa #{lastRace.roundNumber}
-                </span>
-                <h2 className="font-display text-lg font-bold uppercase text-white">
-                  {lastRace.name}
-                </h2>
+        <DynamicSection
+          section="race_results"
+          loadingMessage="Buscando resultados..."
+          queryParams={{ raceId: lastRace.id }}
+          skeletonRows={3}
+        >
+          <section className="grid gap-6 lg:grid-cols-12">
+            <div className="lg:col-span-7 rounded-2xl border border-motorsport-border bg-motorsport-surface p-6">
+              <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <span className="text-[11px] font-bold uppercase tracking-widest text-emerald-400">
+                    Último Resultado Oficial • Etapa #{lastRace.roundNumber}
+                  </span>
+                  <h2 className="font-display text-lg font-bold uppercase text-white">
+                    {lastRace.name}
+                  </h2>
+                </div>
+                <Link
+                  href={`/races/${lastRace.id}`}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-motorsport-red/15 border border-motorsport-red/40 px-3 py-1.5 text-xs font-bold text-red-300 hover:bg-motorsport-red/25"
+                >
+                  <Radio className="h-3.5 w-3.5" />
+                  <span>Assistir Transmissão / Telemetria</span>
+                </Link>
               </div>
-              <Link
-                href={`/races/${lastRace.id}`}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-motorsport-red/15 border border-motorsport-red/40 px-3 py-1.5 text-xs font-bold text-red-300 hover:bg-motorsport-red/25"
-              >
-                <Radio className="h-3.5 w-3.5" />
-                <span>Assistir Transmissão / Telemetria</span>
-              </Link>
-            </div>
 
-            {/* Cards do Pódio 1º, 2º, 3º */}
-            <div className="grid gap-3 sm:grid-cols-3">
-              {lastRace.results.slice(0, 3).map((res, idx) => {
-                const badgeColors = [
-                  "from-amber-500/25 to-amber-900/10 border-amber-500/50 text-amber-300",
-                  "from-slate-400/20 to-slate-800/10 border-slate-400/40 text-slate-200",
-                  "from-orange-600/20 to-orange-950/10 border-orange-500/40 text-orange-300",
-                ];
-                return (
-                  <div
-                    key={res.id}
-                    className={`rounded-xl border bg-gradient-to-b p-4 ${badgeColors[idx]}`}
-                  >
-                    <div className="flex items-center justify-between">
-                      <span className="font-display text-xl font-black">
-                        {res.finishPosition}º LUGAR
-                      </span>
-                      <span className="rounded bg-black/40 px-2 py-0.5 font-mono text-xs font-bold text-white">
-                        +{res.pointsEarned} PTS
-                      </span>
-                    </div>
-                    <div className="mt-3">
-                      <Link
-                        href={`/drivers/${res.driverId}`}
-                        className="font-display text-sm font-bold text-white hover:underline"
-                      >
-                        {res.driver.name}
-                      </Link>
-                      <div className="mt-0.5 flex items-center gap-1.5 text-xs text-slate-300">
-                        <span
-                          className="h-2.5 w-2.5 rounded-full"
-                          style={{ backgroundColor: res.team.primaryColor }}
-                        />
-                        <span>{res.team.name}</span>
+              {/* Cards do Pódio 1º, 2º, 3º */}
+              <div className="grid gap-3 sm:grid-cols-3">
+                {lastRace.results.slice(0, 3).map((res, idx) => {
+                  const badgeColors = [
+                    "from-amber-500/25 to-amber-900/10 border-amber-500/50 text-amber-300",
+                    "from-slate-400/20 to-slate-800/10 border-slate-400/40 text-slate-200",
+                    "from-orange-600/20 to-orange-950/10 border-orange-500/40 text-orange-300",
+                  ];
+                  return (
+                    <div
+                      key={res.id}
+                      className={`rounded-xl border bg-gradient-to-b p-4 ${badgeColors[idx]}`}
+                    >
+                      <div className="flex items-center justify-between">
+                        <span className="font-display text-xl font-black">
+                          {res.finishPosition}º LUGAR
+                        </span>
+                        <span className="rounded bg-black/40 px-2 py-0.5 font-mono text-xs font-bold text-white">
+                          +{res.pointsEarned} PTS
+                        </span>
+                      </div>
+                      <div className="mt-3">
+                        <Link
+                          href={`/drivers/${res.driverId}`}
+                          className="font-display text-sm font-bold text-white hover:underline"
+                        >
+                          {res.driver.name}
+                        </Link>
+                        <div className="mt-0.5 flex items-center gap-1.5 text-xs text-slate-300">
+                          <span
+                            className="h-2.5 w-2.5 rounded-full"
+                            style={{ backgroundColor: res.team.primaryColor }}
+                          />
+                          <span>{res.team.name}</span>
+                        </div>
+                      </div>
+                      <div className="mt-3 border-t border-white/10 pt-2 font-mono text-xs text-slate-300">
+                        {idx === 0
+                          ? formatTotalRaceTime(res.totalTimeMs)
+                          : `+${(res.gapToLeaderMs / 1000).toFixed(3)}s`}
                       </div>
                     </div>
-                    <div className="mt-3 border-t border-white/10 pt-2 font-mono text-xs text-slate-300">
-                      {idx === 0
-                        ? formatTotalRaceTime(res.totalTimeMs)
-                        : `+${(res.gapToLeaderMs / 1000).toFixed(3)}s`}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
+                  );
+                })}
+              </div>
 
-            {/* Volta Mais Rápida e Resumo */}
-            <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-purple-500/30 bg-purple-950/20 px-4 py-2.5 text-xs">
-              <div className="flex items-center gap-2 text-purple-300">
-                <Zap className="h-4 w-4 text-purple-400" />
-                <span className="font-bold uppercase">Melhor Volta:</span>
-                <span>
-                  {lastRace.results.find((r) => r.isFastestLap)?.driver.name ||
-                    "N/A"}
+              {/* Volta Mais Rápida e Resumo */}
+              <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-purple-500/30 bg-purple-950/20 px-4 py-2.5 text-xs">
+                <div className="flex items-center gap-2 text-purple-300">
+                  <Zap className="h-4 w-4 text-purple-400" />
+                  <span className="font-bold uppercase">Melhor Volta:</span>
+                  <span>
+                    {lastRace.results.find((r) => r.isFastestLap)?.driver.name ||
+                      "N/A"}
+                  </span>
+                </div>
+                <span className="font-mono font-bold text-purple-200">
+                  {formatLapTime(lastRace.fastestLapTimeMs || 0)}
                 </span>
               </div>
-              <span className="font-mono font-bold text-purple-200">
-                {formatLapTime(lastRace.fastestLapTimeMs || 0)}
-              </span>
-            </div>
-          </div>
-
-          {/* Feed de Notícias e Destaques de Pista */}
-          <div className="lg:col-span-5 rounded-2xl border border-motorsport-border bg-motorsport-surface p-6">
-            <div className="mb-4 flex items-center justify-between">
-              <h2 className="font-display text-base font-bold uppercase tracking-wider text-white">
-                Boletim Oficial & Destaques
-              </h2>
-              <span className="rounded bg-motorsport-red/20 px-2 py-0.5 text-[10px] font-bold uppercase text-red-400">
-                FIA Press
-              </span>
             </div>
 
-            <div className="space-y-3">
-              {lastRace.events.map((ev) => (
-                <div
-                  key={ev.id}
-                  className="rounded-xl border border-motorsport-border/80 bg-[#0B0E17] p-3 text-xs"
-                >
-                  <div className="mb-1 flex items-center justify-between">
-                    <span className="font-mono text-[10px] font-bold uppercase text-motorsport-red">
-                      Volta {ev.lap} • {ev.type}
-                    </span>
-                    <span className="text-[10px] text-slate-500">
-                      Etapa #{lastRace.roundNumber}
-                    </span>
+            {/* Feed de Notícias e Destaques de Pista */}
+            <div className="lg:col-span-5 rounded-2xl border border-motorsport-border bg-motorsport-surface p-6">
+              <div className="mb-4 flex items-center justify-between">
+                <h2 className="font-display text-base font-bold uppercase tracking-wider text-white">
+                  Boletim Oficial & Destaques
+                </h2>
+                <span className="rounded bg-motorsport-red/20 px-2 py-0.5 text-[10px] font-bold uppercase text-red-400">
+                  FIA Press
+                </span>
+              </div>
+
+              <div className="space-y-3">
+                {lastRace.events.map((ev) => (
+                  <div
+                    key={ev.id}
+                    className="rounded-xl border border-motorsport-border/80 bg-[#0B0E17] p-3 text-xs"
+                  >
+                    <div className="mb-1 flex items-center justify-between">
+                      <span className="font-mono text-[10px] font-bold uppercase text-motorsport-red">
+                        Volta {ev.lap} • {ev.type}
+                      </span>
+                      <span className="text-[10px] text-slate-500">
+                        Etapa #{lastRace.roundNumber}
+                      </span>
+                    </div>
+                    <p className="text-slate-200 leading-relaxed">
+                      {ev.description}
+                    </p>
                   </div>
-                  <p className="text-slate-200 leading-relaxed">
-                    {ev.description}
-                  </p>
-                </div>
-              ))}
+                ))}
+              </div>
             </div>
-          </div>
-        </section>
+          </section>
+        </DynamicSection>
       )}
 
       {/* Resumo dos Campeonatos de Pilotos e Construtores */}
-      <section className="grid gap-6 lg:grid-cols-2">
-        {/* Top Pilotos */}
-        <div className="rounded-2xl border border-motorsport-border bg-motorsport-surface p-6">
-          <div className="mb-4 flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <Trophy className="h-5 w-5 text-amber-400" />
-              <h2 className="font-display text-base font-bold uppercase text-white">
-                Campeonato de Pilotos
-              </h2>
-            </div>
-            <Link
-              href="/championship"
-              className="text-xs font-bold text-red-400 hover:text-red-300"
-            >
-              Tabela Completa →
-            </Link>
-          </div>
-
-          <div className="space-y-2">
-            {driverStandings.map((st) => (
+      <DynamicSection
+        section="standings"
+        loadingMessage="Carregando classificação..."
+        skeletonRows={4}
+      >
+        <section className="grid gap-6 lg:grid-cols-2">
+          {/* Top Pilotos */}
+          <div className="rounded-2xl border border-motorsport-border bg-motorsport-surface p-6">
+            <div className="mb-4 flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <Trophy className="h-5 w-5 text-amber-400" />
+                <h2 className="font-display text-base font-bold uppercase text-white">
+                  Campeonato de Pilotos
+                </h2>
+              </div>
               <Link
-                key={st.id}
-                href={`/drivers/${st.driverId}`}
-                className="flex items-center justify-between rounded-xl border border-motorsport-border/70 bg-[#0B0E17] px-4 py-2.5 transition hover:border-slate-600"
+                href="/championship"
+                className="text-xs font-bold text-red-400 hover:text-red-300"
               >
-                <div className="flex items-center gap-3">
-                  <span className="w-6 font-display text-sm font-black text-slate-400">
-                    {st.position}º
-                  </span>
-                  <span
-                    className="h-7 w-1 rounded-full"
-                    style={{
-                      backgroundColor:
-                        st.driver?.team?.primaryColor || "#64748B",
-                    }}
-                  />
-                  <div>
-                    <div className="flex items-center gap-2 font-semibold text-white text-sm">
-                      <span>{st.driver?.name}</span>
-                      <span className="rounded bg-slate-800 px-1.5 py-0.5 font-mono text-[10px] text-slate-300">
-                        #{st.driver?.number} {st.driver?.code}
-                      </span>
-                    </div>
-                    <div className="text-[11px] text-slate-400">
-                      {st.driver?.team?.name || "Sem Escuderia"} • OVR{" "}
-                      {st.driver?.attributes?.overall ?? 60}
-                    </div>
-                  </div>
-                </div>
-                <div className="text-right">
-                  <div className="font-display text-sm font-black text-white">
-                    {st.points} PTS
-                  </div>
-                  <div className="text-[10px] text-slate-400">
-                    {st.wins}V • {st.podiums} Pódios
-                  </div>
-                </div>
+                Tabela Completa →
               </Link>
-            ))}
-          </div>
-        </div>
-
-        {/* Top Construtores */}
-        <div className="rounded-2xl border border-motorsport-border bg-motorsport-surface p-6">
-          <div className="mb-4 flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <Shield className="h-5 w-5 text-motorsport-red" />
-              <h2 className="font-display text-base font-bold uppercase text-white">
-                Campeonato de Construtores
-              </h2>
             </div>
-            <Link
-              href="/teams"
-              className="text-xs font-bold text-red-400 hover:text-red-300"
-            >
-              Ver Escuderias →
-            </Link>
+
+            {driverStandings.length === 0 ? (
+              <div className="rounded-xl border border-dashed border-motorsport-border bg-[#0B0E17] p-6 text-center text-xs text-slate-400">
+                Aguardando homologação da primeira etapa da temporada para
+                exibir a classificação oficial de pilotos.
+              </div>
+            ) : (
+              <div className="space-y-2">
+                {driverStandings.map((st) => (
+                  <Link
+                    key={st.id}
+                    href={`/drivers/${st.driverId}`}
+                    className="flex items-center justify-between rounded-xl border border-motorsport-border/70 bg-[#0B0E17] px-4 py-2.5 transition hover:border-slate-600"
+                  >
+                    <div className="flex items-center gap-3">
+                      <span className="w-6 font-display text-sm font-black text-slate-400">
+                        {st.position}º
+                      </span>
+                      <span
+                        className="h-7 w-1 rounded-full"
+                        style={{
+                          backgroundColor:
+                            st.driver?.team?.primaryColor || "#64748B",
+                        }}
+                      />
+                      <div>
+                        <div className="flex items-center gap-2 font-semibold text-white text-sm">
+                          <span>{st.driver?.name}</span>
+                          <span className="rounded bg-slate-800 px-1.5 py-0.5 font-mono text-[10px] text-slate-300">
+                            #{st.driver?.number} {st.driver?.code}
+                          </span>
+                        </div>
+                        <div className="text-[11px] text-slate-400">
+                          {st.driver?.team?.name || "Sem Escuderia"} • OVR{" "}
+                          {st.driver?.attributes?.overall ?? 60}
+                        </div>
+                      </div>
+                    </div>
+                    <div className="text-right">
+                      <div className="font-display text-sm font-black text-white">
+                        {st.points} PTS
+                      </div>
+                      <div className="text-[10px] text-slate-400">
+                        {st.wins}V • {st.podiums} Pódios
+                      </div>
+                    </div>
+                  </Link>
+                ))}
+              </div>
+            )}
           </div>
 
-          <div className="space-y-2">
-            {constructorStandings.map((st) => {
-              const car = st.team?.cars[0];
-              return (
-                <Link
-                  key={st.id}
-                  href={`/teams/${st.teamId}`}
-                  className="flex items-center justify-between rounded-xl border border-motorsport-border/70 bg-[#0B0E17] px-4 py-2.5 transition hover:border-slate-600"
-                >
-                  <div className="flex items-center gap-3">
-                    <span className="w-6 font-display text-sm font-black text-slate-400">
-                      {st.position}º
-                    </span>
-                    <span
-                      className="h-7 w-1.5 rounded-full"
-                      style={{
-                        backgroundColor: st.team?.primaryColor || "#E10600",
-                      }}
-                    />
-                    <div>
-                      <div className="flex items-center gap-2 font-semibold text-white text-sm">
-                        <span>{st.team?.name}</span>
-                        <span className="rounded bg-slate-800 px-1.5 py-0.5 font-mono text-[10px] text-slate-300">
-                          {st.team?.shortName}
+          {/* Top Construtores */}
+          <div className="rounded-2xl border border-motorsport-border bg-motorsport-surface p-6">
+            <div className="mb-4 flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <Shield className="h-5 w-5 text-motorsport-red" />
+                <h2 className="font-display text-base font-bold uppercase text-white">
+                  Campeonato de Construtores
+                </h2>
+              </div>
+              <Link
+                href="/teams"
+                className="text-xs font-bold text-red-400 hover:text-red-300"
+              >
+                Ver Escuderias →
+              </Link>
+            </div>
+
+            {constructorStandings.length === 0 ? (
+              <div className="rounded-xl border border-dashed border-motorsport-border bg-[#0B0E17] p-6 text-center text-xs text-slate-400">
+                Aguardando homologação de escuderias e etapas da temporada para
+                exibir o campeonato de construtores.
+              </div>
+            ) : (
+              <div className="space-y-2">
+                {constructorStandings.map((st) => {
+                  const car = st.team?.cars[0];
+                  return (
+                    <Link
+                      key={st.id}
+                      href={`/teams/${st.teamId}`}
+                      className="flex items-center justify-between rounded-xl border border-motorsport-border/70 bg-[#0B0E17] px-4 py-2.5 transition hover:border-slate-600"
+                    >
+                      <div className="flex items-center gap-3">
+                        <span className="w-6 font-display text-sm font-black text-slate-400">
+                          {st.position}º
                         </span>
+                        <span
+                          className="h-7 w-1.5 rounded-full"
+                          style={{
+                            backgroundColor:
+                              st.team?.primaryColor || "#E10600",
+                          }}
+                        />
+                        <div>
+                          <div className="flex items-center gap-2 font-semibold text-white text-sm">
+                            <span>{st.team?.name}</span>
+                            <span className="rounded bg-slate-800 px-1.5 py-0.5 font-mono text-[10px] text-slate-300">
+                              {st.team?.shortName}
+                            </span>
+                          </div>
+                          <div className="text-[11px] text-slate-400">
+                            Carro: {car?.modelName || "STD"} (OVR{" "}
+                            {car?.overall ?? 60}) •{" "}
+                            {st.team?.drivers.map((d) => d.code).join(" / ")}
+                          </div>
+                        </div>
                       </div>
-                      <div className="text-[11px] text-slate-400">
-                        Carro: {car?.modelName || "STD"} (OVR{" "}
-                        {car?.overall ?? 60}) •{" "}
-                        {st.team?.drivers.map((d) => d.code).join(" / ")}
+                      <div className="text-right">
+                        <div className="font-display text-sm font-black text-white">
+                          {st.points} PTS
+                        </div>
+                        <div className="text-[10px] text-slate-400">
+                          {st.wins}V • {st.podiums} Pódios
+                        </div>
                       </div>
-                    </div>
-                  </div>
-                  <div className="text-right">
-                    <div className="font-display text-sm font-black text-white">
-                      {st.points} PTS
-                    </div>
-                    <div className="text-[10px] text-slate-400">
-                      {st.wins}V • {st.podiums} Pódios
-                    </div>
-                  </div>
-                </Link>
-              );
-            })}
+                    </Link>
+                  );
+                })}
+              </div>
+            )}
           </div>
-        </div>
-      </section>
+        </section>
+      </DynamicSection>
 
       {/* Atalhos Rápidos de Gestão e Carreira */}
       <section className="grid gap-4 sm:grid-cols-4">

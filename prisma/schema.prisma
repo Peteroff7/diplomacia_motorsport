@@ -287,8 +287,8 @@ model AuditLog {
   id            String   @id @default(cuid())
   adminId       String
   admin         User     @relation(fields: [adminId], references: [id])
-  actionType    String   // RACE_PREPARE | RACE_SIMULATE | RACE_HOMOLOGATE | RACE_SUSPEND | RESULT_CORRECTION | PENALTY_APPLIED | TEAM_APPROVED | TEAM_REJECTED | TEAM_PAYMENT_CONFIRMED | SEASON_CONFIG
-  targetEntity  String   // Race | Team | Driver | Season | Circuit
+  actionType    String
+  targetEntity  String
   targetId      String
   summary       String
   previousState String?

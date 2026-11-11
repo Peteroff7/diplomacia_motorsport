@@ -7,6 +7,7 @@ import { getActiveUser } from "@/lib/session";
  * Seções suportadas: standings | calendar | race_results | garage | registrations
  */
 export async function GET(req: NextRequest) {
+  const startedAt = Date.now();
   try {
     const section = req.nextUrl.searchParams.get("section") || "standings";
     const raceId = req.nextUrl.searchParams.get("raceId");
@@ -67,25 +68,67 @@ export async function GET(req: NextRequest) {
       });
     }
 
-    if (section === "race_results" && raceId) {
-      const race = await prisma.race.findUnique({
-        where: { id: raceId },
-        include: {
-          circuit: true,
-          results: {
-            include: { driver: true, team: true },
-            orderBy: { finishPosition: "asc" },
-          },
-          events: {
-            orderBy: [{ lap: "asc" }, { createdAt: "asc" }],
-          },
-        },
-      });
+    if (section === "race_results") {
+      const race = raceId
+        ? await prisma.race.findUnique({
+            where: { id: raceId },
+            include: {
+              circuit: true,
+              results: {
+                include: { driver: true, team: true },
+                orderBy: { finishPosition: "asc" },
+              },
+              events: {
+                orderBy: [{ lap: "asc" }, { createdAt: "asc" }],
+              },
+            },
+          })
+        : await prisma.race.findFirst({
+            where: {
+              status: { in: ["HOMOLOGATED", "COMPLETED"] },
+              ...(activeSeason ? { seasonId: activeSeason.id } : {}),
+            },
+            include: {
+              circuit: true,
+              results: {
+                include: { driver: true, team: true },
+                orderBy: { finishPosition: "asc" },
+              },
+            },
+            orderBy: { roundNumber: "desc" },
+          });
 
       return NextResponse.json({
         section: "race_results",
         serverUpdatedAt,
+        latencyMs: Date.now() - startedAt,
         race,
+      });
+    }
+
+    if (section === "career") {
+      const user = await getActiveUser();
+      const driverId =
+        req.nextUrl.searchParams.get("driverId") || user?.driver?.id;
+      const driver = driverId
+        ? await prisma.driver.findUnique({
+            where: { id: driverId },
+            include: {
+              attributes: true,
+              team: true,
+              experienceHistory: {
+                orderBy: { createdAt: "desc" },
+                take: 10,
+              },
+            },
+          })
+        : null;
+
+      return NextResponse.json({
+        section: "career",
+        serverUpdatedAt,
+        latencyMs: Date.now() - startedAt,
+        driver,
       });
     }
 

@@ -1,0 +1,20 @@
+# Configuração Oficial de Deploy no Netlify (Next.js 14 + Neon PostgreSQL)
+[build]
+  command = "npm run build"
+  publish = ".next"
+
+[build.environment]
+  NODE_VERSION = "20"
+  NEXT_TELEMETRY_DISABLED = "1"
+
+# Garante que endpoints dinâmicos da temporada e SSE não sofram cache/buffering na CDN
+[[headers]]
+  for = "/api/dynamic*"
+  [headers.values]
+    Cache-Control = "no-store, no-cache, must-revalidate, max-age=0"
+
+[[headers]]
+  for = "/api/realtime/*"
+  [headers.values]
+    Cache-Control = "no-store, no-cache, must-revalidate, no-transform"
+    X-Accel-Buffering = "no"
