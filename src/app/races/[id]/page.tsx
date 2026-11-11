@@ -84,8 +84,18 @@ export default async function RaceDetailPage({
       </Link>
 
       {/* Cabeçalho do Grande Prêmio */}
-      <div className="rounded-2xl border border-motorsport-border bg-motorsport-surface p-6">
-        <div className="flex flex-wrap items-center justify-between gap-4">
+      <div className="relative overflow-hidden rounded-2xl border border-motorsport-border bg-motorsport-surface p-6">
+        {race.circuit.imageUrl && (
+          <div className="absolute inset-0 z-0 opacity-20 pointer-events-none">
+            <img
+              src={race.circuit.imageUrl}
+              alt={race.circuit.name}
+              className="h-full w-full object-cover"
+            />
+            <div className="absolute inset-0 bg-gradient-to-t from-motorsport-surface via-motorsport-surface/80 to-transparent" />
+          </div>
+        )}
+        <div className="relative z-10 flex flex-wrap items-center justify-between gap-4">
           <div>
             <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-widest text-motorsport-red">
               <span>

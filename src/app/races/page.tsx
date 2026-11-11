@@ -69,9 +69,19 @@ export default async function RacesCalendarPage() {
             return (
               <div
                 key={race.id}
-                className="flex flex-col justify-between rounded-2xl border border-motorsport-border bg-motorsport-surface p-6 transition hover:border-slate-600"
+                className="relative overflow-hidden flex flex-col justify-between rounded-2xl border border-motorsport-border bg-motorsport-surface p-6 transition hover:border-slate-600"
               >
-                <div>
+                {race.circuit.imageUrl && (
+                  <div className="absolute inset-0 z-0 opacity-15 pointer-events-none">
+                    <img
+                      src={race.circuit.imageUrl}
+                      alt={race.circuit.name}
+                      className="h-full w-full object-cover"
+                    />
+                    <div className="absolute inset-0 bg-gradient-to-t from-motorsport-surface via-motorsport-surface/90 to-transparent" />
+                  </div>
+                )}
+                <div className="relative z-10">
                   <div className="flex items-center justify-between gap-2">
                     <span className="font-mono text-xs font-bold uppercase text-motorsport-red">
                       Etapa #{race.roundNumber} • {race.circuit.country}

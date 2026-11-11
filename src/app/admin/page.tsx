@@ -96,6 +96,8 @@ export default async function AdminPage() {
         id: c.id,
         name: c.name,
         country: c.country,
+        imageUrl: c.imageUrl,
+        city: c.city,
       }))}
       auditLogs={auditLogs.map((log) => ({
         id: log.id,

@@ -68,6 +68,19 @@ export default async function CircuitsPage() {
                   )}
                 </div>
 
+                {/* Imagem de Capa do Circuito (se cadastrada) */}
+                {c.imageUrl && (
+                  <div className="mt-3 relative h-36 w-full overflow-hidden rounded-xl border border-motorsport-border/80">
+                    <img
+                      src={c.imageUrl}
+                      alt={c.name}
+                      className="h-full w-full object-cover transition duration-300 hover:scale-105"
+                      loading="lazy"
+                    />
+                    <div className="absolute inset-0 bg-gradient-to-t from-[#08090E] via-transparent to-transparent opacity-60" />
+                  </div>
+                )}
+
                 {/* Representação Visual Vetorial do Circuito + Métricas */}
                 <div className="mt-4 grid gap-4 sm:grid-cols-12 items-center rounded-xl border border-motorsport-border/80 bg-[#08090E] p-4">
                   <div className="sm:col-span-5 flex items-center justify-center">

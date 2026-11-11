@@ -474,6 +474,107 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ success: true, race: newRace });
     }
 
+    if (action === "UPDATE_RACE") {
+      const { raceId, name, scheduledAt, weather } = body;
+      const race = await prisma.race.findUnique({ where: { id: raceId } });
+      if (!race) {
+        return NextResponse.json(
+          { error: "Corrida não encontrada." },
+          { status: 404 }
+        );
+      }
+
+      const updated = await prisma.race.update({
+        where: { id: raceId },
+        data: {
+          ...(name ? { name: String(name).trim() } : {}),
+          ...(scheduledAt ? { scheduledAt: new Date(scheduledAt) } : {}),
+          ...(weather ? { weather } : {}),
+        },
+      });
+
+      await prisma.auditLog.create({
+        data: {
+          adminId,
+          actionType: "SEASON_CONFIG",
+          targetEntity: "Race",
+          targetId: race.id,
+          summary: `Etapa #${race.roundNumber} (${race.name}) atualizada: data/hora=${updated.scheduledAt.toISOString()} | clima=${updated.weather}.`,
+          reason: "Alteração de data/horário ou parâmetros da corrida pela Administração.",
+        },
+      });
+
+      return NextResponse.json({ success: true, race: updated });
+    }
+
+    if (action === "DELETE_RACE") {
+      const { raceId } = body;
+      const race = await prisma.race.findUnique({ where: { id: raceId } });
+      if (!race) {
+        return NextResponse.json(
+          { error: "Corrida não encontrada." },
+          { status: 404 }
+        );
+      }
+
+      if (race.status === "HOMOLOGATED") {
+        return NextResponse.json(
+          { error: "Não é permitido excluir uma corrida já homologada oficialmente." },
+          { status: 400 }
+        );
+      }
+
+      // Deleta resultados, eventos e logs vinculados antes de apagar a prova
+      await prisma.raceResult.deleteMany({ where: { raceId } });
+      await prisma.raceEvent.deleteMany({ where: { raceId } });
+      await prisma.experienceHistory.deleteMany({ where: { raceId } });
+      await prisma.race.delete({ where: { id: raceId } });
+
+      await prisma.auditLog.create({
+        data: {
+          adminId,
+          actionType: "SEASON_CONFIG",
+          targetEntity: "Race",
+          targetId: raceId,
+          summary: `Etapa #${race.roundNumber} (${race.name}) excluída do calendário.`,
+          reason: "Exclusão de etapa pela Administração.",
+        },
+      });
+
+      return NextResponse.json({ success: true });
+    }
+
+    if (action === "UPDATE_CIRCUIT_IMAGE") {
+      const { circuitId, imageUrl } = body;
+      const circuit = await prisma.circuit.findUnique({ where: { id: circuitId } });
+      if (!circuit) {
+        return NextResponse.json(
+          { error: "Circuito não encontrado." },
+          { status: 404 }
+        );
+      }
+
+      const updated = await prisma.circuit.update({
+        where: { id: circuitId },
+        data: {
+          imageUrl: imageUrl ? String(imageUrl).trim() : null,
+        },
+      });
+
+      await prisma.auditLog.create({
+        data: {
+          adminId,
+          actionType: "SEASON_CONFIG",
+          targetEntity: "Circuit",
+          targetId: circuit.id,
+          summary: `Imagem de capa do circuito '${circuit.name}' atualizada.`,
+          reason: "Atualização visual do circuito pela Administração.",
+        },
+      });
+
+      return NextResponse.json({ success: true, circuit: updated });
+    }
+
     return NextResponse.json({ error: "Ação inválida." }, { status: 400 });
   } catch (err: unknown) {
     const message =

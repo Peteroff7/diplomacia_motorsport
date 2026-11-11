@@ -17,6 +17,13 @@ import {
   LogOut,
   DollarSign,
   XCircle,
+  Calendar,
+  Clock,
+  Trash2,
+  Edit2,
+  Image as ImageIcon,
+  Save,
+  X,
 } from "lucide-react";
 
 interface AdminTeamRequestRow {
@@ -58,6 +65,8 @@ interface AdminCircuitOption {
   id: string;
   name: string;
   country: string;
+  imageUrl?: string | null;
+  city?: string;
 }
 
 interface AuditLogRow {
@@ -138,6 +147,21 @@ export function AdminClient({
     circuits[0]?.id || ""
   );
   const [newRaceWeather, setNewRaceWeather] = useState("DRY");
+  const [newRaceScheduledAt, setNewRaceScheduledAt] = useState("");
+
+  // Estado de Edição de Corrida Existente
+  const [editingRaceId, setEditingRaceId] = useState<string | null>(null);
+  const [editRaceName, setEditRaceName] = useState("");
+  const [editRaceScheduledAt, setEditRaceScheduledAt] = useState("");
+  const [editRaceWeather, setEditRaceWeather] = useState("DRY");
+
+  // Estado de Capa de Pistas / Circuitos
+  const [selectedCircuitForImage, setSelectedCircuitForImage] = useState(
+    circuits[0]?.id || ""
+  );
+  const [circuitImageUrlInput, setCircuitImageUrlInput] = useState(
+    circuits[0]?.imageUrl || ""
+  );
 
   async function callAdminApi(payload: Record<string, unknown>, okMsg: string) {
     setError("");
@@ -462,6 +486,7 @@ export function AdminClient({
               <tr className="border-b border-motorsport-border text-[10px] uppercase text-slate-400">
                 <th className="py-2.5 pl-2">Etapa</th>
                 <th className="py-2.5">Grande Prêmio / Circuito</th>
+                <th className="py-2.5">Data & Horário</th>
                 <th className="py-2.5">Clima</th>
                 <th className="py-2.5">Status Atual</th>
                 <th className="py-2.5 text-right pr-2">
@@ -470,95 +495,225 @@ export function AdminClient({
               </tr>
             </thead>
             <tbody className="divide-y divide-motorsport-border/60">
-              {races.map((r) => (
-                <tr key={r.id} className="hover:bg-slate-800/40">
-                  <td className="py-3 pl-2 font-mono font-bold text-white">
-                    R#{r.roundNumber}
-                  </td>
-                  <td className="py-3">
-                    <Link
-                      href={`/races/${r.id}`}
-                      className="font-semibold text-white hover:text-red-400"
-                    >
-                      {r.name}
-                    </Link>
-                    <div className="text-[11px] text-slate-400">
-                      {r.circuitName}
-                    </div>
-                  </td>
-                  <td className="py-3 font-mono text-slate-300">{r.weather}</td>
-                  <td className="py-3">
-                    <span
-                      className={`rounded px-2 py-0.5 text-[10px] font-bold uppercase ${
-                        r.status === "HOMOLOGATED"
-                          ? "bg-emerald-500/20 text-emerald-300"
-                          : r.status === "COMPLETED"
-                          ? "bg-blue-500/20 text-blue-300"
-                          : r.status === "QUALIFYING_READY"
-                          ? "bg-amber-500/20 text-amber-300"
-                          : r.status === "SUSPENDED"
-                          ? "bg-red-500/20 text-red-300"
-                          : "bg-slate-800 text-slate-300"
-                      }`}
-                    >
-                      {r.status}
-                    </span>
-                  </td>
-                  <td className="py-3 pr-2 text-right">
-                    <div className="flex flex-wrap justify-end gap-1.5">
-                      {r.status !== "HOMOLOGATED" && (
-                        <button
-                          onClick={() =>
-                            callAdminApi(
-                              { action: "PREPARE_QUALY", raceId: r.id },
-                              `Classificação processada para ${r.name}!`
-                            )
-                          }
-                          disabled={loading}
-                          className="rounded-lg border border-amber-500/40 bg-amber-500/15 px-2.5 py-1 text-[11px] font-bold text-amber-300 hover:bg-amber-500/25"
-                        >
-                          Preparar Qualy
-                        </button>
-                      )}
+              {races.map((r) => {
+                const isEditing = editingRaceId === r.id;
 
-                      {r.status !== "HOMOLOGATED" && (
-                        <button
-                          onClick={() =>
-                            callAdminApi(
-                              { action: "SIMULATE_RACE", raceId: r.id },
-                              `Corrida ${r.name} simulada com sucesso!`
-                            )
-                          }
-                          disabled={loading}
-                          className="rounded-lg bg-motorsport-red px-2.5 py-1 text-[11px] font-bold text-white hover:bg-red-700"
-                        >
-                          Iniciar Corrida
-                        </button>
+                return (
+                  <tr key={r.id} className="hover:bg-slate-800/40">
+                    <td className="py-3 pl-2 font-mono font-bold text-white">
+                      R#{r.roundNumber}
+                    </td>
+                    <td className="py-3">
+                      {isEditing ? (
+                        <input
+                          type="text"
+                          value={editRaceName}
+                          onChange={(e) => setEditRaceName(e.target.value)}
+                          className="rounded border border-motorsport-border bg-[#08090E] px-2 py-1 text-xs text-white"
+                        />
+                      ) : (
+                        <>
+                          <Link
+                            href={`/races/${r.id}`}
+                            className="font-semibold text-white hover:text-red-400"
+                          >
+                            {r.name}
+                          </Link>
+                          <div className="text-[11px] text-slate-400">
+                            {r.circuitName}
+                          </div>
+                        </>
                       )}
-
-                      {r.status === "COMPLETED" && (
-                        <button
-                          onClick={() =>
-                            callAdminApi(
-                              { action: "HOMOLOGATE_RACE", raceId: r.id },
-                              `Resultados homologados e XP creditada para ${r.name}!`
-                            )
-                          }
-                          disabled={loading}
-                          className="rounded-lg bg-emerald-600 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-emerald-500"
-                        >
-                          Homologar
-                        </button>
+                    </td>
+                    <td className="py-3 font-mono text-[11px] text-slate-300">
+                      {isEditing ? (
+                        <input
+                          type="datetime-local"
+                          value={editRaceScheduledAt}
+                          onChange={(e) => setEditRaceScheduledAt(e.target.value)}
+                          className="rounded border border-motorsport-border bg-[#08090E] px-2 py-1 text-xs text-white"
+                        />
+                      ) : (
+                        new Date(r.scheduledAt).toLocaleString("pt-BR", {
+                          dateStyle: "short",
+                          timeStyle: "short",
+                        })
                       )}
-
-                      <Link
-                        href={`/races/${r.id}`}
-                        className="inline-flex items-center gap-1 rounded-lg border border-motorsport-border bg-[#08090E] px-2.5 py-1 text-[11px] font-semibold text-slate-200 hover:text-white"
+                    </td>
+                    <td className="py-3 font-mono text-slate-300">
+                      {isEditing ? (
+                        <select
+                          value={editRaceWeather}
+                          onChange={(e) => setEditRaceWeather(e.target.value)}
+                          className="rounded border border-motorsport-border bg-[#08090E] px-2 py-1 text-xs text-white"
+                        >
+                          <option value="DRY">DRY</option>
+                          <option value="LIGHT_RAIN">LIGHT_RAIN</option>
+                          <option value="HEAVY_RAIN">HEAVY_RAIN</option>
+                          <option value="MIXED">MIXED</option>
+                        </select>
+                      ) : (
+                        r.weather
+                      )}
+                    </td>
+                    <td className="py-3">
+                      <span
+                        className={`rounded px-2 py-0.5 text-[10px] font-bold uppercase ${
+                          r.status === "HOMOLOGATED"
+                            ? "bg-emerald-500/20 text-emerald-300"
+                            : r.status === "COMPLETED"
+                            ? "bg-blue-500/20 text-blue-300"
+                            : r.status === "QUALIFYING_READY"
+                            ? "bg-amber-500/20 text-amber-300"
+                            : r.status === "SUSPENDED"
+                            ? "bg-red-500/20 text-red-300"
+                            : "bg-slate-800 text-slate-300"
+                        }`}
                       >
-                        <Radio className="h-3 w-3 text-red-400" />
-                        <span>Transmissão</span>
-                      </Link>
-                    </div>
+                        {r.status}
+                      </span>
+                    </td>
+                    <td className="py-3 pr-2 text-right">
+                      <div className="flex flex-wrap justify-end gap-1.5">
+                        {isEditing ? (
+                          <>
+                            <button
+                              onClick={() => {
+                                callAdminApi(
+                                  {
+                                    action: "UPDATE_RACE",
+                                    raceId: r.id,
+                                    name: editRaceName,
+                                    scheduledAt: editRaceScheduledAt
+                                      ? new Date(editRaceScheduledAt).toISOString()
+                                      : undefined,
+                                    weather: editRaceWeather,
+                                  },
+                                  `Etapa ${r.name} atualizada com sucesso!`
+                                );
+                                setEditingRaceId(null);
+                              }}
+                              disabled={loading}
+                              className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-emerald-500"
+                            >
+                              <Save className="h-3 w-3" />
+                              <span>Salvar</span>
+                            </button>
+                            <button
+                              onClick={() => setEditingRaceId(null)}
+                              className="inline-flex items-center gap-1 rounded-lg border border-motorsport-border px-2 py-1 text-[11px] text-slate-300 hover:text-white"
+                            >
+                              <X className="h-3 w-3" />
+                              <span>Cancelar</span>
+                            </button>
+                          </>
+                        ) : (
+                          <>
+                            {r.status !== "HOMOLOGATED" && (
+                              <button
+                                onClick={() =>
+                                  callAdminApi(
+                                    { action: "PREPARE_QUALY", raceId: r.id },
+                                    `Classificação processada para ${r.name}!`
+                                  )
+                                }
+                                disabled={loading}
+                                className="rounded-lg border border-amber-500/40 bg-amber-500/15 px-2.5 py-1 text-[11px] font-bold text-amber-300 hover:bg-amber-500/25"
+                              >
+                                Qualy
+                              </button>
+                            )}
+
+                            {r.status !== "HOMOLOGATED" && (
+                              <button
+                                onClick={() =>
+                                  callAdminApi(
+                                    { action: "SIMULATE_RACE", raceId: r.id },
+                                    `Corrida ${r.name} simulada com sucesso!`
+                                  )
+                                }
+                                disabled={loading}
+                                className="rounded-lg bg-motorsport-red px-2.5 py-1 text-[11px] font-bold text-white hover:bg-red-700"
+                              >
+                                Iniciar
+                              </button>
+                            )}
+
+                            {r.status === "COMPLETED" && (
+                              <button
+                                onClick={() =>
+                                  callAdminApi(
+                                    { action: "HOMOLOGATE_RACE", raceId: r.id },
+                                    `Resultados homologados e XP creditada para ${r.name}!`
+                                  )
+                                }
+                                disabled={loading}
+                                className="rounded-lg bg-emerald-600 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-emerald-500"
+                              >
+                                Homologar
+                              </button>
+                            )}
+
+                            <button
+                              onClick={() => {
+                                setEditingRaceId(r.id);
+                                setEditRaceName(r.name);
+                                setEditRaceWeather(r.weather);
+                                const d = new Date(r.scheduledAt);
+                                const localIso = new Date(
+                                  d.getTime() - d.getTimezoneOffset() * 60000
+                                )
+                                  .toISOString()
+                                  .slice(0, 16);
+                                setEditRaceScheduledAt(localIso);
+                              }}
+                              title="Trocar data, horário ou nome da corrida"
+                              className="inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-800 px-2 py-1 text-[11px] font-semibold text-slate-300 hover:text-white"
+                            >
+                              <Edit2 className="h-3 w-3" />
+                              <span>Editar</span>
+                            </button>
+
+                            {r.status !== "HOMOLOGATED" && (
+                              <button
+                                onClick={() => {
+                                  if (
+                                    confirm(
+                                      `Tem certeza que deseja apagar a etapa #${r.roundNumber} (${r.name}) do calendário?`
+                                    )
+                                  ) {
+                                    callAdminApi(
+                                      { action: "DELETE_RACE", raceId: r.id },
+                                      `Etapa ${r.name} removida do calendário!`
+                                    );
+                                  }
+                                }}
+                                disabled={loading}
+                                title="Apagar corrida do calendário"
+                                className="inline-flex items-center gap-1 rounded-lg border border-red-500/40 bg-red-500/10 px-2 py-1 text-[11px] font-bold text-red-300 hover:bg-red-500/25"
+                              >
+                                <Trash2 className="h-3 w-3" />
+                                <span>Apagar</span>
+                              </button>
+                            )}
+
+                            <Link
+                              href={`/races/${r.id}`}
+                              className="inline-flex items-center gap-1 rounded-lg border border-motorsport-border bg-[#08090E] px-2.5 py-1 text-[11px] font-semibold text-slate-200 hover:text-white"
+                            >
+                              <Radio className="h-3 w-3 text-red-400" />
+                              <span>Transmissão</span>
+                            </Link>
+                          </>
+                        )}
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
                   </td>
                 </tr>
               ))}
@@ -811,10 +966,14 @@ export function AdminClient({
                     circuitId: newRaceCircuitId,
                     name: newRaceName,
                     weather: newRaceWeather,
+                    scheduledAt: newRaceScheduledAt
+                      ? new Date(newRaceScheduledAt).toISOString()
+                      : undefined,
                   },
                   "Nova etapa adicionada ao calendário!"
                 );
                 setNewRaceName("");
+                setNewRaceScheduledAt("");
               }}
               className="space-y-2.5 text-xs"
             >
@@ -827,6 +986,12 @@ export function AdminClient({
                 className="w-full rounded-lg border border-motorsport-border bg-[#08090E] px-3 py-2 text-white"
               />
               <div className="grid grid-cols-2 gap-2">
+                <input
+                  type="datetime-local"
+                  value={newRaceScheduledAt}
+                  onChange={(e) => setNewRaceScheduledAt(e.target.value)}
+                  className="w-full rounded-lg border border-motorsport-border bg-[#08090E] px-2.5 py-2 text-white"
+                />
                 <select
                   value={newRaceCircuitId}
                   onChange={(e) => setNewRaceCircuitId(e.target.value)}
@@ -838,10 +1003,12 @@ export function AdminClient({
                     </option>
                   ))}
                 </select>
+              </div>
+              <div>
                 <select
                   value={newRaceWeather}
                   onChange={(e) => setNewRaceWeather(e.target.value)}
-                  className="rounded-lg border border-motorsport-border bg-[#08090E] px-2.5 py-2 text-white"
+                  className="w-full rounded-lg border border-motorsport-border bg-[#08090E] px-2.5 py-2 text-white"
                 >
                   <option value="DRY">Pista Seca (DRY)</option>
                   <option value="LIGHT_RAIN">Chuva Leve</option>
@@ -859,6 +1026,7 @@ export function AdminClient({
             </form>
           </div>
 
+          {/* Suspender Prova */}
           <div className="rounded-2xl border border-motorsport-border bg-motorsport-surface p-6">
             <div className="mb-2 flex items-center gap-2">
               <AlertTriangle className="h-4 w-4 text-red-400" />
@@ -907,6 +1075,88 @@ export function AdminClient({
               >
                 Suspender Prova
               </button>
+            </form>
+          </div>
+
+          {/* Gerenciamento de Imagens de Capa dos Circuitos */}
+          <div className="rounded-2xl border border-motorsport-border bg-motorsport-surface p-6">
+            <div className="mb-2 flex items-center gap-2">
+              <ImageIcon className="h-4 w-4 text-purple-400" />
+              <h3 className="font-display text-xs font-bold uppercase text-white">
+                Imagens de Capa das Pistas
+              </h3>
+            </div>
+            <p className="mb-3 text-[11px] text-slate-400">
+              Adicione ou altere o link (URL) da imagem de capa que ilustra o circuito no calendário e nas corridas.
+            </p>
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                callAdminApi(
+                  {
+                    action: "UPDATE_CIRCUIT_IMAGE",
+                    circuitId: selectedCircuitForImage,
+                    imageUrl: circuitImageUrlInput,
+                  },
+                  "Imagem de capa do circuito atualizada!"
+                );
+              }}
+              className="space-y-2 text-xs"
+            >
+              <select
+                value={selectedCircuitForImage}
+                onChange={(e) => {
+                  const id = e.target.value;
+                  setSelectedCircuitForImage(id);
+                  const found = circuits.find((c) => c.id === id);
+                  setCircuitImageUrlInput(found?.imageUrl || "");
+                }}
+                className="w-full rounded-lg border border-motorsport-border bg-[#08090E] px-3 py-1.5 text-white"
+              >
+                {circuits.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name} ({c.country})
+                  </option>
+                ))}
+              </select>
+
+              <input
+                type="url"
+                value={circuitImageUrlInput}
+                onChange={(e) => setCircuitImageUrlInput(e.target.value)}
+                placeholder="https://exemplo.com/foto-interlagos.jpg"
+                className="w-full rounded-lg border border-motorsport-border bg-[#08090E] px-3 py-1.5 text-white"
+              />
+
+              {circuitImageUrlInput && (
+                <div className="relative h-20 w-full overflow-hidden rounded-lg border border-motorsport-border/80">
+                  <img
+                    src={circuitImageUrlInput}
+                    alt="Preview"
+                    className="h-full w-full object-cover"
+                    onError={(e) => {
+                      (e.target as HTMLElement).style.display = "none";
+                    }}
+                  />
+                </div>
+              )}
+
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => setCircuitImageUrlInput("")}
+                  className="rounded-lg border border-motorsport-border px-3 py-1.5 text-slate-400 hover:text-white"
+                >
+                  Limpar
+                </button>
+                <button
+                  type="submit"
+                  disabled={loading}
+                  className="flex-1 rounded-lg bg-purple-600 py-1.5 font-bold uppercase text-white hover:bg-purple-500"
+                >
+                  Salvar Imagem de Capa
+                </button>
+              </div>
             </form>
           </div>
         </div>
