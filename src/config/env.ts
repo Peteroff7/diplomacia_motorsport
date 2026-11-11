@@ -11,7 +11,7 @@ export const serverEnv = {
     return (process.env.ADMIN_EMAIL || "admin@dpmotor.com").toLowerCase().trim();
   },
   get adminPassword(): string {
-    return process.env.ADMIN_PASSWORD || "DPM@_admin";
+    return process.env.ADMIN_PASSWORD || "";
   },
   get adminSessionSecret(): string {
     return (

@@ -7,7 +7,7 @@ import { AdminLoginGate } from "@/components/AdminLoginGate";
 export const dynamic = "force-dynamic";
 
 export default async function AdminPage() {
-  // Protege a rota /admin exigindo autenticação administrativa (admin@dpmotor.com / DPM@_admin)
+  // Protege a rota /admin exigindo autenticação administrativa via cookie HttpOnly
   if (!isAdminAuthenticated()) {
     return <AdminLoginGate />;
   }

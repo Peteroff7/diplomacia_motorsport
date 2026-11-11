@@ -18,3 +18,4 @@
   [headers.values]
     Cache-Control = "no-store, no-cache, must-revalidate, no-transform"
     X-Accel-Buffering = "no"
+

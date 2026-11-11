@@ -9,7 +9,7 @@ NEXT_PUBLIC_APP_VERSION = "1.1.0"
 
 # Segredos que devem ser configurados via `wrangler pages secret put` ou Painel Cloudflare:
 # - DATABASE_URL (String de conexão Neon PostgreSQL com pooler / SSL)
-# - ADMIN_EMAIL ("admin@dpmotor.com")
-# - ADMIN_PASSWORD ("DPM@_admin")
-# - ADMIN_SESSION_SECRET (Chave de assinatura do token de sessão administrativa)
+# - ADMIN_EMAIL
+# - ADMIN_PASSWORD
+# - ADMIN_SESSION_SECRET
 
