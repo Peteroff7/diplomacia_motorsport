@@ -256,6 +256,60 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ success: true, team: updated });
     }
 
+    if (action === "DELETE_TEAM") {
+      const { teamId } = body;
+      const team = await prisma.team.findUnique({
+        where: { id: teamId },
+        include: { owner: true },
+      });
+      if (!team) {
+        return NextResponse.json(
+          { error: "Escuderia não encontrada." },
+          { status: 404 }
+        );
+      }
+
+      // Libera todos os pilotos vinculados à escuderia para que fiquem como Agentes Livres
+      await prisma.driver.updateMany({
+        where: { teamId: team.id },
+        data: {
+          teamId: null,
+          isTitular: false,
+        },
+      });
+
+      await prisma.team.delete({
+        where: { id: team.id },
+      });
+
+      const activeSeason = await prisma.season.findFirst({
+        where: { status: "ACTIVE" },
+      });
+      if (activeSeason) {
+        await recalculateSeasonStandings(activeSeason.id);
+      }
+
+      await prisma.auditLog.create({
+        data: {
+          adminId,
+          actionType: "TEAM_DELETED",
+          targetEntity: "Team",
+          targetId: team.id,
+          summary: `Escuderia '${team.name}' (${team.shortName}) de ${team.owner.name} foi permanentemente APAGADA.`,
+          previousState: JSON.stringify({
+            name: team.name,
+            shortName: team.shortName,
+            status: team.status,
+            owner: team.owner.email,
+          }),
+          newState: null,
+          reason: "Exclusão administrativa de escuderia.",
+        },
+      });
+
+      return NextResponse.json({ success: true });
+    }
+
     // 2. DIREÇÃO DE PROVA & SIMULAÇÃO
     if (action === "PREPARE_QUALY") {
       const { raceId } = body;

@@ -412,6 +412,29 @@ export function AdminClient({
                               <span>Rejeitar</span>
                             </button>
                           )}
+
+                          <button
+                            onClick={() => {
+                              if (
+                                window.confirm(
+                                  `Tem certeza que deseja APAGAR permanentemente a escuderia '${t.name}' (${t.shortName})? Os pilotos da equipe serão liberados como agentes livres.`
+                                )
+                              ) {
+                                callAdminApi(
+                                  {
+                                    action: "DELETE_TEAM",
+                                    teamId: t.id,
+                                  },
+                                  `Escuderia '${t.name}' foi permanentemente apagada.`
+                                );
+                              }
+                            }}
+                            disabled={loading}
+                            className="inline-flex items-center gap-1 rounded-lg border border-red-600/50 bg-red-600/20 px-2.5 py-1.5 text-[11px] font-bold text-red-200 hover:bg-red-600/35"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                            <span>Apagar</span>
+                          </button>
                         </div>
                       </td>
                     </tr>

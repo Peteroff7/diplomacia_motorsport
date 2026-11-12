@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getActiveUser, isAdminAuthenticated } from "@/lib/session";
+import { recalculateSeasonStandings } from "@/lib/standings";
 
 export async function GET() {
   const activeUser = await getActiveUser();
@@ -225,6 +226,32 @@ export async function PATCH(req: NextRequest) {
         },
         { status: 403 }
       );
+    }
+
+    if (action === "DELETE_TEAM") {
+      await prisma.driver.updateMany({
+        where: { teamId: team.id },
+        data: {
+          teamId: null,
+          isTitular: false,
+        },
+      });
+
+      await prisma.team.delete({
+        where: { id: team.id },
+      });
+
+      const activeSeason = await prisma.season.findFirst({
+        where: { status: "ACTIVE" },
+      });
+      if (activeSeason) {
+        await recalculateSeasonStandings(activeSeason.id);
+      }
+
+      return NextResponse.json({
+        success: true,
+        message: "Escuderia apagada com sucesso.",
+      });
     }
 
     if (team.status !== "APPROVED") {

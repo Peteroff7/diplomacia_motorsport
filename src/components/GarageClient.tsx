@@ -12,6 +12,7 @@ import {
   UserMinus,
   History,
   CheckCircle2,
+  Trash2,
 } from "lucide-react";
 
 interface GarageClientProps {
@@ -122,6 +123,36 @@ export function GarageClient({
             ? "Piloto contratado para a vaga titular!"
             : "Piloto liberado do grid titular."
         );
+        router.refresh();
+      }
+    } finally {
+      setLoadingAttr(null);
+    }
+  }
+
+  async function handleDeleteTeam() {
+    if (
+      !window.confirm(
+        `Tem certeza que deseja APAGAR permanentemente a escuderia '${team.name}'? Todos os pilotos vinculados ficarão livres e os dados da equipe serão excluídos.`
+      )
+    ) {
+      return;
+    }
+
+    setError("");
+    setSuccessMsg("");
+    setLoadingAttr("DELETE_TEAM");
+    try {
+      const res = await fetch("/api/teams", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "DELETE_TEAM", teamId: team.id }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setError(data.error || "Erro ao apagar escuderia.");
+      } else {
+        router.push("/teams");
         router.refresh();
       }
     } finally {
@@ -406,6 +437,32 @@ export function GarageClient({
             </div>
           )}
         </div>
+      </div>
+
+      {/* Zona de Perigo: Apagar Escuderia */}
+      <div className="flex flex-col justify-between gap-4 rounded-2xl border border-red-500/30 bg-red-950/10 p-6 sm:flex-row sm:items-center">
+        <div>
+          <h3 className="font-display text-sm font-bold uppercase text-red-300">
+            Encerrar Operações da Escuderia
+          </h3>
+          <p className="mt-1 text-xs text-slate-400">
+            Apagar permanentemente a escuderia <strong>{team.name}</strong> do
+            campeonato. Os pilotos titulares serão liberados como agentes
+            livres.
+          </p>
+        </div>
+        <button
+          onClick={handleDeleteTeam}
+          disabled={loadingAttr === "DELETE_TEAM"}
+          className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl border border-red-500/50 bg-red-600/20 px-4 py-2.5 text-xs font-bold uppercase text-red-200 transition hover:bg-red-600/35 disabled:opacity-50"
+        >
+          <Trash2 className="h-4 w-4" />
+          <span>
+            {loadingAttr === "DELETE_TEAM"
+              ? "Apagando..."
+              : "Apagar Escuderia"}
+          </span>
+        </button>
       </div>
     </div>
   );
