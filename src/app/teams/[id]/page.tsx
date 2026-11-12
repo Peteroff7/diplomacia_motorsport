@@ -6,7 +6,10 @@ import { getActiveUser, isAdminAuthenticated } from "@/lib/session";
 import { formatTotalRaceTime } from "@/engine/simulator";
 import { F1CarVisualizer } from "@/components/F1CarVisualizer";
 import { TeamCarCustomizerModal } from "@/components/TeamCarCustomizerModal";
-import { parseCarVisualConfig } from "@/lib/car-visuals";
+import {
+  getTeamFontColorHex,
+  parseCarVisualConfig,
+} from "@/lib/car-visuals";
 import {
   Shield,
   Users,
@@ -91,8 +94,11 @@ export default async function TeamDetailPage({
         <div className="flex flex-col justify-between gap-6 md:flex-row md:items-center">
           <div className="flex items-center gap-4">
             <div
-              className="flex h-16 w-16 items-center justify-center rounded-2xl font-display text-xl font-black text-white shadow-xl"
-              style={{ backgroundColor: team.primaryColor }}
+              className="flex h-16 w-16 items-center justify-center rounded-2xl font-display text-xl font-black shadow-xl"
+              style={{
+                backgroundColor: team.primaryColor,
+                color: getTeamFontColorHex(team.logoUrl, team.primaryColor),
+              }}
             >
               {team.shortName}
             </div>
@@ -177,7 +183,7 @@ export default async function TeamDetailPage({
             shortName={team.shortName}
             modelName={currentCar?.modelName || team.requestedCarModel}
             carNumber={team.drivers[0]?.number ?? 1}
-            config={parseCarVisualConfig(team.logoUrl)}
+            config={parseCarVisualConfig(team.logoUrl, team.primaryColor)}
           />
         </div>
       </section>

@@ -20,6 +20,8 @@ export type WheelStyleColorId =
 
 export type AeroAccentMode = "CARBON" | "PRIMARY" | "SECONDARY";
 
+export type TeamFontColorMode = "WHITE" | "BLACK";
+
 export interface CarVisualConfig {
   chassisStyle: ChassisStyleId;
   liveryPattern: LiveryPatternId;
@@ -27,6 +29,7 @@ export interface CarVisualConfig {
   tireStripeColor: string;
   aeroAccent: AeroAccentMode;
   helmetColor: string;
+  fontColor: TeamFontColorMode;
   customDecalText?: string;
 }
 
@@ -138,6 +141,15 @@ export const AERO_ACCENT_OPTIONS: {
   { id: "SECONDARY", name: "Asas na Cor Secundária" },
 ];
 
+export const FONT_COLOR_OPTIONS: {
+  id: TeamFontColorMode;
+  name: string;
+  hex: string;
+}[] = [
+  { id: "WHITE", name: "Fonte Branca", hex: "#FFFFFF" },
+  { id: "BLACK", name: "Fonte Preta", hex: "#090D16" },
+];
+
 export const DEFAULT_CAR_VISUAL: CarVisualConfig = {
   chassisStyle: "MODERN_2026",
   liveryPattern: "GRADIENT_FLOW",
@@ -145,14 +157,43 @@ export const DEFAULT_CAR_VISUAL: CarVisualConfig = {
   tireStripeColor: "#FACC15",
   aeroAccent: "CARBON",
   helmetColor: "#FACC15",
+  fontColor: "WHITE",
   customDecalText: "",
 };
 
+export function isLightHexColor(hex?: string | null): boolean {
+  if (!hex) return false;
+  const clean = hex.replace("#", "").trim();
+  if (clean.length !== 6 && clean.length !== 3) return false;
+  const full =
+    clean.length === 3
+      ? clean
+          .split("")
+          .map((c) => c + c)
+          .join("")
+      : clean;
+  const num = parseInt(full, 16);
+  if (isNaN(num)) return false;
+  const r = (num >> 16) & 255;
+  const g = (num >> 8) & 255;
+  const b = num & 255;
+  // Luminância relativa perceptiva
+  const luminance = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+  return luminance > 0.65;
+}
+
 export function parseCarVisualConfig(
-  rawJsonOrLogoUrl?: string | null
+  rawJsonOrLogoUrl?: string | null,
+  fallbackPrimaryColor?: string | null
 ): CarVisualConfig {
+  const defaultFontColor: TeamFontColorMode = isLightHexColor(
+    fallbackPrimaryColor
+  )
+    ? "BLACK"
+    : "WHITE";
+
   if (!rawJsonOrLogoUrl) {
-    return { ...DEFAULT_CAR_VISUAL };
+    return { ...DEFAULT_CAR_VISUAL, fontColor: defaultFontColor };
   }
   try {
     const parsed = JSON.parse(rawJsonOrLogoUrl);
@@ -195,6 +236,10 @@ export function parseCarVisualConfig(
           typeof parsed.helmetColor === "string" && parsed.helmetColor
             ? parsed.helmetColor
             : DEFAULT_CAR_VISUAL.helmetColor,
+        fontColor:
+          parsed.fontColor === "BLACK" || parsed.fontColor === "WHITE"
+            ? parsed.fontColor
+            : defaultFontColor,
         customDecalText:
           typeof parsed.customDecalText === "string"
             ? parsed.customDecalText.slice(0, 14)
@@ -204,7 +249,15 @@ export function parseCarVisualConfig(
   } catch {
     // Caso não seja JSON válido, retorna configuração padrão
   }
-  return { ...DEFAULT_CAR_VISUAL };
+  return { ...DEFAULT_CAR_VISUAL, fontColor: defaultFontColor };
+}
+
+export function getTeamFontColorHex(
+  rawJsonOrLogoUrl?: string | null,
+  primaryColor?: string | null
+): "#FFFFFF" | "#090D16" {
+  const cfg = parseCarVisualConfig(rawJsonOrLogoUrl, primaryColor);
+  return cfg.fontColor === "BLACK" ? "#090D16" : "#FFFFFF";
 }
 
 export function serializeCarVisualConfig(config: CarVisualConfig): string {

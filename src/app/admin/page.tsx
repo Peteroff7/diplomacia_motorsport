@@ -91,6 +91,7 @@ export default async function AdminPage() {
               shortName: t.shortName,
               primaryColor: t.primaryColor,
               secondaryColor: t.secondaryColor,
+              logoUrl: t.logoUrl,
               status: t.status,
               rejectionReason: t.rejectionReason,
               requestedCarModel: t.requestedCarModel,

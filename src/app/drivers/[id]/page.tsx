@@ -6,6 +6,7 @@ import { getActiveUser } from "@/lib/session";
 import { DriverRadarChart } from "@/components/DriverRadarChart";
 import { getXpForNextLevel } from "@/engine/progression";
 import { formatTotalRaceTime } from "@/engine/simulator";
+import { getTeamFontColorHex } from "@/lib/car-visuals";
 import {
   ArrowLeft,
   Trophy,
@@ -82,8 +83,14 @@ export default async function DriverDetailPage({
         <div className="flex flex-col justify-between gap-6 lg:flex-row lg:items-center">
           <div className="flex items-center gap-5">
             <div
-              className="flex h-20 w-20 items-center justify-center rounded-2xl font-display text-3xl font-black text-white shadow-xl"
-              style={{ backgroundColor: teamColor }}
+              className="flex h-20 w-20 items-center justify-center rounded-2xl font-display text-3xl font-black shadow-xl"
+              style={{
+                backgroundColor: teamColor,
+                color: getTeamFontColorHex(
+                  driver.team?.logoUrl,
+                  teamColor
+                ),
+              }}
             >
               #{driver.number}
             </div>

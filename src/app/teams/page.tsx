@@ -8,7 +8,10 @@ import { SponsorBannerDisplay } from "@/components/SponsorBannerDisplay";
 import { F1CarVisualizer } from "@/components/F1CarVisualizer";
 import { TeamCarCustomizerModal } from "@/components/TeamCarCustomizerModal";
 import { RequestJoinTeamButton } from "@/components/RequestJoinTeamButton";
-import { parseCarVisualConfig } from "@/lib/car-visuals";
+import {
+  getTeamFontColorHex,
+  parseCarVisualConfig,
+} from "@/lib/car-visuals";
 import { getSponsors } from "@/lib/sponsors";
 import {
   Shield,
@@ -275,8 +278,14 @@ export default async function TeamsPage() {
                 <div className="flex items-start justify-between gap-4">
                   <div className="flex items-center gap-3.5">
                     <div
-                      className="flex h-12 w-12 items-center justify-center rounded-xl font-display text-sm font-black text-white shadow-md"
-                      style={{ backgroundColor: team.primaryColor }}
+                      className="flex h-12 w-12 items-center justify-center rounded-xl font-display text-sm font-black shadow-md"
+                      style={{
+                        backgroundColor: team.primaryColor,
+                        color: getTeamFontColorHex(
+                          team.logoUrl,
+                          team.primaryColor
+                        ),
+                      }}
                     >
                       {team.shortName}
                     </div>
@@ -316,7 +325,10 @@ export default async function TeamsPage() {
                     shortName={team.shortName}
                     modelName={car?.modelName || team.requestedCarModel}
                     carNumber={team.drivers[0]?.number ?? 1}
-                    config={parseCarVisualConfig(team.logoUrl)}
+                    config={parseCarVisualConfig(
+                      team.logoUrl,
+                      team.primaryColor
+                    )}
                     compact
                   />
                 </div>

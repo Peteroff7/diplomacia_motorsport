@@ -286,7 +286,7 @@ export function GarageClient({
             shortName={team.shortName}
             modelName={car.modelName}
             carNumber={teamDrivers[0]?.number ?? 1}
-            config={parseCarVisualConfig(team.logoUrl)}
+            config={parseCarVisualConfig(team.logoUrl, team.primaryColor)}
           />
         </div>
       </div>

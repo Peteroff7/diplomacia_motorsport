@@ -8,6 +8,7 @@ import {
   AERO_ACCENT_OPTIONS,
   CarVisualConfig,
   CHASSIS_STYLES,
+  FONT_COLOR_OPTIONS,
   LIVERY_PATTERNS,
   parseCarVisualConfig,
   TIRE_STRIPE_OPTIONS,
@@ -49,7 +50,10 @@ export function TeamCarCustomizerModal({
   const router = useRouter();
   const [open, setOpen] = useState(false);
 
-  const initialVisual = parseCarVisualConfig(initialLogoUrl);
+  const initialVisual = parseCarVisualConfig(
+    initialLogoUrl,
+    initialPrimaryColor
+  );
 
   const [primaryColor, setPrimaryColor] = useState(initialPrimaryColor);
   const [secondaryColor, setSecondaryColor] = useState(initialSecondaryColor);
@@ -293,6 +297,40 @@ export function TeamCarCustomizerModal({
                     placeholder="Ex: IMP-26 Hybrid"
                     className="w-full rounded-lg border border-motorsport-border bg-motorsport-surface px-3 py-2 font-mono text-xs text-white focus:border-motorsport-red focus:outline-none"
                   />
+                </div>
+
+                <div>
+                  <label className="mb-1 block text-[11px] font-bold uppercase text-slate-300">
+                    Cor da Fonte / Letras (Preto ou Branco)
+                  </label>
+                  <div className="grid grid-cols-2 gap-2">
+                    {FONT_COLOR_OPTIONS.map((opt) => {
+                      const active = visual.fontColor === opt.id;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() =>
+                            setVisual((prev) => ({
+                              ...prev,
+                              fontColor: opt.id,
+                            }))
+                          }
+                          className={`flex items-center justify-center gap-2 rounded-lg border px-3 py-2 text-xs font-bold uppercase transition ${
+                            active
+                              ? "border-amber-400 bg-amber-500/20 text-amber-300"
+                              : "border-motorsport-border bg-motorsport-surface text-slate-300 hover:border-slate-600"
+                          }`}
+                        >
+                          <span
+                            className="h-3.5 w-3.5 rounded-full border border-slate-500"
+                            style={{ backgroundColor: opt.hex }}
+                          />
+                          <span>{opt.name}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
 
                 <div>

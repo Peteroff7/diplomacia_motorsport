@@ -39,6 +39,8 @@ export function F1CarVisualizer({
   const chassisMeta = getChassisMeta(visual.chassisStyle);
   const decalText = (visual.customDecalText || shortName || "DM").toUpperCase();
   const displayNum = String(carNumber ?? 1);
+  const resolvedFontColor =
+    visual.fontColor === "BLACK" ? "#090D16" : "#FFFFFF";
 
   // Resolução da cor das rodas
   const resolvedWheelColor =
@@ -85,9 +87,14 @@ export function F1CarVisualizer({
         <div className="relative z-10 mb-1 flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <span
-              className="inline-block h-2.5 w-2.5 rounded-full shadow"
-              style={{ backgroundColor: primaryColor }}
-            />
+              className="inline-flex h-5 items-center justify-center rounded px-1.5 font-display text-[10px] font-black shadow"
+              style={{
+                backgroundColor: primaryColor,
+                color: resolvedFontColor,
+              }}
+            >
+              {shortName}
+            </span>
             <span className="font-display text-[11px] font-black uppercase tracking-wider text-white">
               {modelName}
             </span>
@@ -354,13 +361,13 @@ export function F1CarVisualizer({
               <text
                 x="468"
                 y="118"
-                fill="#FFFFFF"
+                fill={resolvedFontColor}
                 fontSize="24"
                 fontWeight="900"
                 fontStyle="italic"
                 fontFamily="sans-serif"
                 letterSpacing="1"
-                opacity="0.92"
+                opacity="0.95"
               >
                 {decalText}
               </text>
@@ -373,9 +380,9 @@ export function F1CarVisualizer({
                   width="82"
                   height="34"
                   rx="6"
-                  fill="#0B0E17"
-                  fillOpacity="0.68"
-                  stroke="#FFFFFF"
+                  fill={visual.fontColor === "BLACK" ? "#F8FAFC" : "#0B0E17"}
+                  fillOpacity="0.82"
+                  stroke={resolvedFontColor}
                   strokeWidth="1.5"
                   strokeOpacity="0.7"
                 />
@@ -383,7 +390,7 @@ export function F1CarVisualizer({
                   x="41"
                   y="22"
                   textAnchor="middle"
-                  fill="#FFFFFF"
+                  fill={resolvedFontColor}
                   fontSize="13"
                   fontWeight="800"
                   fontFamily="monospace"
@@ -454,7 +461,11 @@ export function F1CarVisualizer({
                   x="680"
                   y="132"
                   textAnchor="middle"
-                  fill="#FFFFFF"
+                  fill={
+                    visual.aeroAccent === "CARBON"
+                      ? "#FFFFFF"
+                      : resolvedFontColor
+                  }
                   fontSize="12"
                   fontWeight="900"
                   fontFamily="sans-serif"
@@ -601,7 +612,7 @@ export function F1CarVisualizer({
               <text
                 x="335"
                 y="152"
-                fill="#FFFFFF"
+                fill={resolvedFontColor}
                 fontSize="12"
                 fontWeight="800"
                 fontFamily="sans-serif"
@@ -627,7 +638,11 @@ export function F1CarVisualizer({
                   x="678"
                   y="94"
                   textAnchor="middle"
-                  fill="#FFFFFF"
+                  fill={
+                    visual.aeroAccent === "CARBON"
+                      ? "#FFFFFF"
+                      : resolvedFontColor
+                  }
                   fontSize="11"
                   fontWeight="900"
                   fontFamily="sans-serif"
@@ -638,7 +653,7 @@ export function F1CarVisualizer({
                   x="676"
                   y="122"
                   textAnchor="middle"
-                  fill="#08090E"
+                  fill={resolvedFontColor}
                   fontSize="18"
                   fontWeight="900"
                   fontFamily="monospace"
@@ -804,7 +819,7 @@ export function F1CarVisualizer({
               <text
                 x="352"
                 y="168"
-                fill="#090D16"
+                fill={resolvedFontColor}
                 fontSize="15"
                 fontWeight="900"
                 fontFamily="sans-serif"
@@ -815,7 +830,7 @@ export function F1CarVisualizer({
               <text
                 x="485"
                 y="108"
-                fill="#090D16"
+                fill={resolvedFontColor}
                 fontSize="13"
                 fontWeight="900"
                 fontStyle="italic"
@@ -849,7 +864,7 @@ export function F1CarVisualizer({
                   x="89"
                   y="186"
                   textAnchor="middle"
-                  fill="#090D16"
+                  fill={resolvedFontColor}
                   fontSize="8.5"
                   fontWeight="900"
                   fontFamily="sans-serif"
@@ -883,7 +898,7 @@ export function F1CarVisualizer({
                   x="698"
                   y="116"
                   textAnchor="middle"
-                  fill="#0B0E17"
+                  fill={resolvedFontColor}
                   fontSize="30"
                   fontWeight="900"
                   fontFamily="sans-serif"
@@ -994,7 +1009,19 @@ export function F1CarVisualizer({
                 strokeWidth="1.2"
               />
 
-              {/* Identificação Futurista no Flanco */}
+              {/* Identificação Futurista no Capô Superior e no Flanco */}
+              <text
+                x="530"
+                y="120"
+                fill={resolvedFontColor}
+                fontSize="12"
+                fontWeight="900"
+                fontStyle="italic"
+                fontFamily="sans-serif"
+                letterSpacing="1.5"
+              >
+                {shortName} #{displayNum}
+              </text>
               <text
                 x="442"
                 y="164"

@@ -9,6 +9,7 @@ import {
   CarVisualConfig,
   CHASSIS_STYLES,
   DEFAULT_CAR_VISUAL,
+  FONT_COLOR_OPTIONS,
   LIVERY_PATTERNS,
   TIRE_STRIPE_OPTIONS,
   WHEEL_COLOR_OPTIONS,
@@ -388,6 +389,42 @@ export function CreateTeamModal({
                           style={{ backgroundColor: t.color }}
                         />
                       ))}
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="mb-1 block text-[11px] font-semibold uppercase text-slate-300">
+                      Cor das Fontes / Letras
+                    </label>
+                    <div className="grid grid-cols-2 gap-1.5">
+                      {FONT_COLOR_OPTIONS.map((opt) => {
+                        const active = carVisual.fontColor === opt.id;
+                        return (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            onClick={() =>
+                              setCarVisual((prev) => ({
+                                ...prev,
+                                fontColor: opt.id,
+                              }))
+                            }
+                            className={`flex items-center justify-center gap-1.5 rounded-lg border px-2 py-1.5 text-[11px] font-bold uppercase transition ${
+                              active
+                                ? "border-amber-400 bg-amber-500/20 text-amber-300"
+                                : "border-motorsport-border bg-motorsport-surface text-slate-300 hover:border-slate-600"
+                            }`}
+                          >
+                            <span
+                              className="h-3 w-3 rounded-full border border-slate-500"
+                              style={{ backgroundColor: opt.hex }}
+                            />
+                            <span>
+                              {opt.id === "WHITE" ? "Branco" : "Preto"}
+                            </span>
+                          </button>
+                        );
+                      })}
                     </div>
                   </div>
 

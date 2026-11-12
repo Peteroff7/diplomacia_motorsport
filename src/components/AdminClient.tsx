@@ -4,6 +4,7 @@ import React, { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { invalidatePersistentCache } from "@/lib/persistent-cache";
+import { getTeamFontColorHex } from "@/lib/car-visuals";
 import {
   SponsorBanner,
   SponsorSlot,
@@ -39,6 +40,7 @@ interface AdminTeamRequestRow {
   shortName: string;
   primaryColor: string;
   secondaryColor: string;
+  logoUrl?: string | null;
   status: string;
   rejectionReason: string | null;
   requestedCarModel: string;
@@ -353,8 +355,14 @@ export function AdminClient({
                       <td className="py-3 pl-2">
                         <div className="flex items-center gap-2.5">
                           <span
-                            className="flex h-7 w-9 items-center justify-center rounded font-display text-[10px] font-black text-white"
-                            style={{ backgroundColor: t.primaryColor }}
+                            className="flex h-7 w-9 items-center justify-center rounded font-display text-[10px] font-black"
+                            style={{
+                              backgroundColor: t.primaryColor,
+                              color: getTeamFontColorHex(
+                                t.logoUrl,
+                                t.primaryColor
+                              ),
+                            }}
                           >
                             {t.shortName}
                           </span>
