@@ -90,7 +90,15 @@ interface AuditLogRow {
   createdAt: string;
 }
 
+interface AdminUserRow {
+  id: string;
+  name: string;
+  role: string;
+}
+
 interface AdminClientProps {
+  staffRole?: "ADMIN" | "EDITOR";
+  staffName?: string;
   season: {
     id: string;
     name: string;
@@ -106,22 +114,32 @@ interface AdminClientProps {
   drivers: AdminDriverOption[];
   circuits: AdminCircuitOption[];
   sponsors?: SponsorBanner[];
+  users?: AdminUserRow[];
   auditLogs: AuditLogRow[];
 }
 
 export function AdminClient({
+  staffRole = "ADMIN",
+  staffName = "Administração Oficial",
   season,
   teamRequests,
   races,
   drivers,
   circuits,
   sponsors = [],
+  users = [],
   auditLogs,
 }: AdminClientProps) {
   const router = useRouter();
+  const isAdmin = staffRole === "ADMIN";
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
+
+  // Estado de Criação de Conta de Editor (Exclusivo Admin)
+  const [editorNameInput, setEditorNameInput] = useState("");
+  const [editorLoginInput, setEditorLoginInput] = useState("");
+  const [editorPasswordInput, setEditorPasswordInput] = useState("");
 
   // Estado de Justificativa de Rejeição de Escuderia
   const [rejectingTeamId, setRejectingTeamId] = useState<string | null>(null);
@@ -226,7 +244,10 @@ export function AdminClient({
       await fetch("/api/auth", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "ADMIN_LOGOUT" }),
+        body: JSON.stringify({
+          action: "ADMIN_LOGOUT",
+          clearUserSession: staffRole === "EDITOR",
+        }),
       });
       router.refresh();
     } finally {
@@ -239,16 +260,32 @@ export function AdminClient({
       {/* Cabeçalho */}
       <div className="flex flex-col justify-between gap-4 rounded-2xl border border-motorsport-border bg-motorsport-surface p-6 sm:flex-row sm:items-center">
         <div>
-          <span className="text-xs font-bold uppercase tracking-widest text-amber-400">
-            Federação Automobilística • Direção de Prova & Auditoria (Seção 14)
-          </span>
-          <h1 className="font-display text-2xl font-black uppercase text-white">
-            Painel Administrativo do Campeonato
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-xs font-bold uppercase tracking-widest text-amber-400">
+              {isAdmin
+                ? "Federação Automobilística • Direção de Prova & Auditoria"
+                : "Federação Automobilística • Painel de Edição Oficial"}
+            </span>
+            <span
+              className={`rounded-full px-2.5 py-0.5 text-[10px] font-black uppercase tracking-wider ${
+                isAdmin
+                  ? "border border-amber-500/40 bg-amber-500/15 text-amber-300"
+                  : "border border-purple-500/40 bg-purple-500/15 text-purple-300"
+              }`}
+            >
+              Rule: {isAdmin ? "ADMIN" : "EDITOR"}
+            </span>
+          </div>
+          <h1 className="mt-1 font-display text-2xl font-black uppercase text-white">
+            {isAdmin
+              ? "Painel Administrativo do Campeonato"
+              : "Painel do Editor do Campeonato"}
           </h1>
           <p className="mt-1 text-xs text-slate-400">
-            Autenticado como <strong>admin@dpmotor.com</strong>. Gerencie
-            solicitações de escuderias, pagamentos manuais, corridas e
-            regulamento.
+            Autenticado como <strong>{staffName}</strong>.{" "}
+            {isAdmin
+              ? "Gerencie solicitações de escuderias, recursos financeiros/XP, corridas, patrocinadores e regulamento."
+              : "Gerencie imagens de capa das pistas, calendário de etapas, patrocinadores e comunicados de pista."}
           </p>
         </div>
 
@@ -258,7 +295,7 @@ export function AdminClient({
           className="inline-flex items-center gap-2 rounded-xl border border-red-500/40 bg-red-500/15 px-4 py-2 text-xs font-bold uppercase text-red-300 hover:bg-red-500/25"
         >
           <LogOut className="h-4 w-4" />
-          <span>Encerrar Sessão Admin</span>
+          <span>Encerrar Sessão {isAdmin ? "Admin" : "Editor"}</span>
         </button>
       </div>
 
@@ -274,7 +311,8 @@ export function AdminClient({
         </div>
       )}
 
-      {/* 1. GERENCIAMENTO DE SOLICITAÇÕES DE ESCUDERIAS (Melhoria 1) */}
+      {/* 1. GERENCIAMENTO DE SOLICITAÇÕES DE ESCUDERIAS (Exclusivo ADMIN) */}
+      {isAdmin && (
       <section className="rounded-2xl border border-motorsport-border bg-motorsport-surface p-6">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
@@ -523,8 +561,10 @@ export function AdminClient({
           </div>
         )}
       </section>
+      )}
 
-      {/* Painel de Restituição e Ajuste Manual de Recursos (Dinheiro de Escuderias & Pontos de Pilotos) */}
+      {/* Painel de Restituição e Ajuste Manual de Recursos (Dinheiro de Escuderias & Pontos de Pilotos) — Exclusivo ADMIN */}
+      {isAdmin && (
       <section className="rounded-2xl border border-motorsport-border bg-motorsport-surface p-6">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
@@ -791,6 +831,7 @@ export function AdminClient({
           </div>
         </div>
       </section>
+      )}
 
       {/* 2. Direção de Prova — Controle do Calendário e Simulação */}
       <section className="rounded-2xl border border-motorsport-border bg-motorsport-surface p-6">
@@ -1156,7 +1197,8 @@ export function AdminClient({
           </form>
         </div>
 
-        {/* Regulamento Técnico, Vagas e Valor Configurável de Escuderia */}
+        {/* Regulamento Técnico, Vagas e Valor Configurável de Escuderia (Exclusivo ADMIN) */}
+        {isAdmin && (
         <div className="rounded-2xl border border-motorsport-border bg-motorsport-surface p-6">
           <div className="mb-3 flex items-center gap-2">
             <Settings className="h-5 w-5 text-amber-400" />
@@ -1263,6 +1305,7 @@ export function AdminClient({
             </button>
           </form>
         </div>
+        )}
 
         {/* Agendar Nova Corrida + Suspender Prova */}
         <div className="space-y-6">
@@ -1770,7 +1813,163 @@ export function AdminClient({
         </form>
       </section>
 
-      {/* 4. Log Imutável de Auditoria Administrativa */}
+      {/* Gerenciamento de Editores (Rule de Editor) — Exclusivo ADMIN */}
+      {isAdmin && (
+        <section className="rounded-2xl border border-motorsport-border bg-motorsport-surface p-6">
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <Shield className="h-5 w-5 text-purple-400" />
+              <h2 className="font-display text-base font-bold uppercase text-white">
+                Gerenciamento de Permissões — Rule de Editor
+              </h2>
+            </div>
+            <span className="text-[11px] text-slate-400">
+              Editores podem alterar capas de pistas, patrocinadores, calendário e comunicados (sem acesso a XP/Dinheiro, aprovação/exclusão de equipes ou AuditLog).
+            </span>
+          </div>
+
+          <div className="grid gap-6 lg:grid-cols-12">
+            {/* Criar / Configurar Conta de Editor */}
+            <div className="lg:col-span-5 rounded-xl border border-motorsport-border bg-[#0B0E17] p-5">
+              <h3 className="mb-3 font-display text-xs font-bold uppercase tracking-wider text-purple-400">
+                Criar ou Configurar Credencial de Editor
+              </h3>
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  callAdminApi(
+                    {
+                      action: "CREATE_EDITOR_ACCOUNT",
+                      name: editorNameInput,
+                      login: editorLoginInput,
+                      password: editorPasswordInput,
+                    },
+                    `Conta de Editor '${editorNameInput}' habilitada com sucesso!`
+                  );
+                  setEditorNameInput("");
+                  setEditorLoginInput("");
+                  setEditorPasswordInput("");
+                }}
+                className="space-y-3 text-xs"
+              >
+                <div>
+                  <label className="mb-1 block font-semibold uppercase text-slate-300">
+                    Nome do Editor
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={editorNameInput}
+                    onChange={(e) => setEditorNameInput(e.target.value)}
+                    placeholder="Ex: Comissário Visual / Editor Oficial"
+                    className="w-full rounded-lg border border-motorsport-border bg-[#08090E] px-3 py-2 text-white"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block font-semibold uppercase text-slate-300">
+                    Login de Acesso (para entrar em /admin)
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={editorLoginInput}
+                    onChange={(e) => setEditorLoginInput(e.target.value)}
+                    placeholder="Ex: editor@dpmotor.com"
+                    className="w-full rounded-lg border border-motorsport-border bg-[#08090E] px-3 py-2 text-white"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block font-semibold uppercase text-slate-300">
+                    Senha de Acesso
+                  </label>
+                  <input
+                    type="password"
+                    required
+                    minLength={4}
+                    value={editorPasswordInput}
+                    onChange={(e) => setEditorPasswordInput(e.target.value)}
+                    placeholder="Mínimo de 4 caracteres"
+                    className="w-full rounded-lg border border-motorsport-border bg-[#08090E] px-3 py-2 text-white"
+                  />
+                </div>
+                <button
+                  type="submit"
+                  disabled={loading}
+                  className="w-full rounded-xl bg-purple-600 py-2.5 font-bold uppercase text-white transition hover:bg-purple-500 disabled:opacity-50"
+                >
+                  Habilitar Conta de Editor
+                </button>
+              </form>
+            </div>
+
+            {/* Lista de Usuários para Alternar Rule PLAYER <-> EDITOR */}
+            <div className="lg:col-span-7 rounded-xl border border-motorsport-border bg-[#0B0E17] p-5">
+              <h3 className="mb-3 font-display text-xs font-bold uppercase tracking-wider text-white">
+                Usuários Cadastrados — Alternar Rule de Editor
+              </h3>
+              {users.length === 0 ? (
+                <p className="text-xs text-slate-400">
+                  Nenhum usuário cadastrado até o momento.
+                </p>
+              ) : (
+                <div className="max-h-[260px] space-y-2 overflow-y-auto pr-1 text-xs">
+                  {users.map((u) => {
+                    const isEditor = u.role === "EDITOR";
+                    return (
+                      <div
+                        key={u.id}
+                        className="flex items-center justify-between gap-3 rounded-xl border border-motorsport-border bg-[#08090E] px-3.5 py-2.5"
+                      >
+                        <div className="flex items-center gap-2.5">
+                          <span className="font-semibold text-white">
+                            {u.name}
+                          </span>
+                          <span
+                            className={`rounded px-2 py-0.5 text-[10px] font-bold uppercase ${
+                              isEditor
+                                ? "border border-purple-500/40 bg-purple-500/20 text-purple-300"
+                                : "bg-slate-800 text-slate-400"
+                            }`}
+                          >
+                            {u.role}
+                          </span>
+                        </div>
+
+                        <button
+                          type="button"
+                          disabled={loading}
+                          onClick={() =>
+                            callAdminApi(
+                              {
+                                action: "SET_USER_ROLE",
+                                userId: u.id,
+                                role: isEditor ? "PLAYER" : "EDITOR",
+                              },
+                              isEditor
+                                ? `Permissão de Editor removida de ${u.name}.`
+                                : `${u.name} agora possui a rule de EDITOR!`
+                            )
+                          }
+                          className={`rounded-lg px-3 py-1.5 text-[11px] font-bold uppercase transition ${
+                            isEditor
+                              ? "border border-red-500/40 bg-red-500/15 text-red-300 hover:bg-red-500/25"
+                              : "border border-purple-500/40 bg-purple-500/15 text-purple-300 hover:bg-purple-500/25"
+                          }`}
+                        >
+                          {isEditor ? "Remover Rule Editor" : "Tornar Editor"}
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          </div>
+        </section>
+      )}
+
+      {/* 4. Log Imutável de Auditoria Administrativa (Exclusivo ADMIN) */}
+      {isAdmin && (
       <section className="rounded-2xl border border-motorsport-border bg-motorsport-surface p-6">
         <div className="mb-4 flex items-center gap-2">
           <FileText className="h-5 w-5 text-blue-400" />
@@ -1820,6 +2019,7 @@ export function AdminClient({
           </div>
         )}
       </section>
+      )}
     </div>
   );
 }

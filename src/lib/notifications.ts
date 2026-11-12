@@ -112,3 +112,4 @@ export async function getUserNotifications(
     return false;
   });
 }
+

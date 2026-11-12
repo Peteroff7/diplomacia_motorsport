@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { getAdminUser } from "@/lib/session";
+import { getStaffUser } from "@/lib/session";
+import { serverEnv } from "@/config/env";
 import {
   applyRacePenalty,
   executeRaceSimulation,
@@ -17,22 +18,150 @@ import {
   SPONSOR_SLOT_LABELS,
 } from "@/lib/sponsors";
 
+const ADMIN_ONLY_ACTIONS = [
+  "AUTHORIZE_TEAM_REQUEST",
+  "CONFIRM_TEAM_PAYMENT",
+  "REJECT_TEAM_REQUEST",
+  "TOGGLE_SINGLE_DRIVER_EXCEPTION",
+  "DELETE_TEAM",
+  "TOGGLE_SEASON_CONFIG",
+  "ADJUST_TEAM_BUDGET",
+  "ADJUST_DRIVER_POINTS",
+  "SET_USER_ROLE",
+  "CREATE_EDITOR_ACCOUNT",
+];
+
 export async function POST(req: NextRequest) {
   try {
-    const admin = await getAdminUser();
-    if (!admin) {
+    const staff = await getStaffUser();
+    if (!staff) {
       return NextResponse.json(
         {
           error:
-            "Acesso negado. Faça login administrativo com admin@dpmotor.com na rota /admin.",
+            "Acesso negado. Faça login como Administrador ou Editor na rota /admin.",
         },
         { status: 401 }
       );
     }
 
-    const adminId = admin.id;
+    const adminId = staff.id;
     const body = await req.json();
     const { action } = body;
+
+    if (ADMIN_ONLY_ACTIONS.includes(action) && staff.role !== "ADMIN") {
+      return NextResponse.json(
+        {
+          error:
+            "Acesso restrito: A rule de Editor não possui permissão para gerenciar equipes, ajustar dinheiro/XP ou alterar regulamento.",
+        },
+        { status: 403 }
+      );
+    }
+
+    // 0. GERENCIAMENTO DE CARGOS (EDITOR vs PLAYER) — Exclusivo do ADMIN
+    if (action === "SET_USER_ROLE") {
+      const { userId, role } = body;
+      if (!userId || (role !== "EDITOR" && role !== "PLAYER")) {
+        return NextResponse.json(
+          { error: "Informe um usuário e cargo válido (EDITOR ou PLAYER)." },
+          { status: 400 }
+        );
+      }
+
+      const targetUser = await prisma.user.findUnique({ where: { id: userId } });
+      if (!targetUser || targetUser.role === "ADMIN") {
+        return NextResponse.json(
+          { error: "Usuário inválido para alteração de rule." },
+          { status: 400 }
+        );
+      }
+
+      const prevRole = targetUser.role;
+      const updatedUser = await prisma.user.update({
+        where: { id: userId },
+        data: { role },
+      });
+
+      await prisma.auditLog.create({
+        data: {
+          adminId,
+          actionType: "USER_ROLE_UPDATED",
+          targetEntity: "User",
+          targetId: targetUser.id,
+          summary: `Cargo (rule) de '${targetUser.name}' alterado: ${prevRole} → ${role}.`,
+          previousState: JSON.stringify({ role: prevRole }),
+          newState: JSON.stringify({ role }),
+          reason: "Atribuição administrativa de permissão de Editor.",
+        },
+      });
+
+      return NextResponse.json({
+        success: true,
+        user: { id: updatedUser.id, name: updatedUser.name, role: updatedUser.role },
+      });
+    }
+
+    if (action === "CREATE_EDITOR_ACCOUNT") {
+      const { name, login, password } = body;
+      if (!name || !login || !password || String(password).length < 4) {
+        return NextResponse.json(
+          {
+            error:
+              "Informe nome, login de acesso e uma senha de no mínimo 4 caracteres para o Editor.",
+          },
+          { status: 400 }
+        );
+      }
+
+      const normalizedLogin = String(login).toLowerCase().trim();
+      if (normalizedLogin === serverEnv.adminEmail) {
+        return NextResponse.json(
+          { error: "Este login é reservado ao Administrador Geral." },
+          { status: 400 }
+        );
+      }
+
+      const existing = await prisma.user.findUnique({
+        where: { email: normalizedLogin },
+      });
+
+      let editorUser;
+      if (existing) {
+        editorUser = await prisma.user.update({
+          where: { id: existing.id },
+          data: {
+            name: String(name).trim(),
+            passwordHash: String(password),
+            role: "EDITOR",
+          },
+        });
+      } else {
+        editorUser = await prisma.user.create({
+          data: {
+            name: String(name).trim(),
+            email: normalizedLogin,
+            passwordHash: String(password),
+            role: "EDITOR",
+          },
+        });
+      }
+
+      await prisma.auditLog.create({
+        data: {
+          adminId,
+          actionType: "EDITOR_ACCOUNT_CONFIGURED",
+          targetEntity: "User",
+          targetId: editorUser.id,
+          summary: `Conta de Editor '${editorUser.name}' configurada e habilitada com a rule EDITOR.`,
+          reason: "Criação/atualização de credencial de Editor pelo Administrador.",
+        },
+      });
+
+      return NextResponse.json({
+        success: true,
+        user: { id: editorUser.id, name: editorUser.name, role: editorUser.role },
+      });
+    }
 
     // 1. GERENCIAMENTO DE SOLICITAÇÕES DE ESCUDERIAS (Melhoria 1)
     if (action === "AUTHORIZE_TEAM_REQUEST") {

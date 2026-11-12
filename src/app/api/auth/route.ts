@@ -40,53 +40,143 @@ export async function POST(req: NextRequest) {
         .trim();
       const password = String(body.password || "");
 
+      // 1. Verifica se são as credenciais principais de ADMIN
       if (
-        email !== serverEnv.adminEmail ||
-        password !== serverEnv.adminPassword
+        email === serverEnv.adminEmail &&
+        password === serverEnv.adminPassword
       ) {
-        return NextResponse.json(
-          { error: "Credenciais administrativas inválidas." },
-          { status: 401 }
-        );
-      }
+        let adminUser = await prisma.user.findUnique({
+          where: { email: serverEnv.adminEmail },
+        });
+        if (!adminUser) {
+          adminUser = await prisma.user.create({
+            data: {
+              id: "user-admin",
+              name: "Administração Oficial (FIA Diplomacia)",
+              email: serverEnv.adminEmail,
+              role: "ADMIN",
+            },
+          });
+        }
 
-      // Garante que a conta de admin exista no banco para logs de auditoria
-      let adminUser = await prisma.user.findUnique({
-        where: { email: serverEnv.adminEmail },
-      });
-      if (!adminUser) {
-        adminUser = await prisma.user.create({
-          data: {
-            id: "user-admin",
-            name: "Administração Oficial (FIA Diplomacia)",
-            email: serverEnv.adminEmail,
-            role: "ADMIN",
+        const res = NextResponse.json({
+          success: true,
+          role: "ADMIN",
+          admin: {
+            id: adminUser.id,
+            name: adminUser.name,
+            email: adminUser.email,
           },
         });
+
+        res.cookies.set(
+          ADMIN_SESSION_COOKIE_NAME,
+          getExpectedAdminSessionToken(),
+          {
+            httpOnly: true,
+            sameSite: "lax",
+            path: "/",
+            maxAge: 60 * 60 * 12, // 12 horas
+          }
+        );
+
+        return res;
       }
 
-      const res = NextResponse.json({
-        success: true,
-        admin: { id: adminUser.id, name: adminUser.name, email: adminUser.email },
-      });
-
-      res.cookies.set(
-        ADMIN_SESSION_COOKIE_NAME,
-        getExpectedAdminSessionToken(),
-        {
-          httpOnly: true,
-          sameSite: "lax",
-          path: "/",
-          maxAge: 60 * 60 * 12, // 12 horas
+      // 2. Verifica se são credenciais de EDITOR via variável de ambiente
+      if (
+        serverEnv.editorPassword &&
+        email === serverEnv.editorEmail &&
+        password === serverEnv.editorPassword
+      ) {
+        let editorUser = await prisma.user.findUnique({
+          where: { email: serverEnv.editorEmail },
+        });
+        if (!editorUser) {
+          editorUser = await prisma.user.create({
+            data: {
+              id: "user-editor",
+              name: "Editor Oficial (FIA Diplomacia)",
+              email: serverEnv.editorEmail,
+              passwordHash: serverEnv.editorPassword,
+              role: "EDITOR",
+            },
+          });
+        } else if (editorUser.role !== "EDITOR") {
+          editorUser = await prisma.user.update({
+            where: { id: editorUser.id },
+            data: { role: "EDITOR" },
+          });
         }
-      );
 
-      return res;
+        const res = NextResponse.json({
+          success: true,
+          role: "EDITOR",
+          admin: {
+            id: editorUser.id,
+            name: editorUser.name,
+            email: editorUser.email,
+          },
+        });
+        res.cookies.delete(ADMIN_SESSION_COOKIE_NAME);
+        res.cookies.set(
+          SESSION_COOKIE_NAME,
+          createUserSessionToken(editorUser.id),
+          {
+            httpOnly: true,
+            sameSite: "lax",
+            path: "/",
+            maxAge: 60 * 60 * 12,
+          }
+        );
+        return res;
+      }
+
+      // 3. Verifica se é um usuário com role EDITOR cadastrado no banco
+      const dbEditor = await prisma.user.findUnique({
+        where: { email },
+      });
+      if (
+        dbEditor &&
+        dbEditor.role === "EDITOR" &&
+        dbEditor.passwordHash &&
+        dbEditor.passwordHash === password
+      ) {
+        const res = NextResponse.json({
+          success: true,
+          role: "EDITOR",
+          admin: {
+            id: dbEditor.id,
+            name: dbEditor.name,
+            email: dbEditor.email,
+          },
+        });
+        res.cookies.delete(ADMIN_SESSION_COOKIE_NAME);
+        res.cookies.set(
+          SESSION_COOKIE_NAME,
+          createUserSessionToken(dbEditor.id),
+          {
+            httpOnly: true,
+            sameSite: "lax",
+            path: "/",
+            maxAge: 60 * 60 * 12,
+          }
+        );
+        return res;
+      }
+
+      return NextResponse.json(
+        { error: "Credenciais de Administração ou Editor inválidas." },
+        { status: 401 }
+      );
     }
 
     if (action === "ADMIN_LOGOUT") {
       const res = NextResponse.json({ success: true });
       res.cookies.delete(ADMIN_SESSION_COOKIE_NAME);
+      if (body.clearUserSession) {
+        res.cookies.delete(SESSION_COOKIE_NAME);
+      }
       return res;
     }
 

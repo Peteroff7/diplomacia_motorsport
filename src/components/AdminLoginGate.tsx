@@ -46,11 +46,11 @@ export function AdminLoginGate() {
           Acesso Restrito • FIA Diplomacia
         </span>
         <h1 className="mt-1 font-display text-xl font-black uppercase text-white">
-          Login do Painel Administrativo
+          Login de Administração / Editor
         </h1>
         <p className="mt-1 text-xs text-slate-400">
-          Insira as credenciais oficiais da administração para acessar a direção
-          de prova, aprovação de escuderias e auditoria.
+          Insira suas credenciais oficiais de Administrador ou Editor para
+          acessar o painel de gestão.
         </p>
       </div>
 
@@ -64,14 +64,14 @@ export function AdminLoginGate() {
       <form onSubmit={handleLogin} className="space-y-4">
         <div>
           <label className="mb-1 block text-xs font-semibold uppercase text-slate-300">
-            E-mail Administrativo
+            Login / E-mail (Admin ou Editor)
           </label>
           <input
-            type="email"
+            type="text"
             required
             value={email}
             onChange={(e) => setEmail(e.target.value)}
-            placeholder="Digite o e-mail administrativo"
+            placeholder="Digite seu login ou e-mail"
             className="w-full rounded-xl border border-motorsport-border bg-[#08090E] px-3.5 py-2.5 text-sm text-white focus:border-motorsport-red focus:outline-none"
           />
         </div>

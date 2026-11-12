@@ -230,3 +230,4 @@ export function NotificationBell({
     </div>
   );
 }
+

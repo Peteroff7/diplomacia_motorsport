@@ -81,6 +81,35 @@ export async function getAdminUser() {
   return admin;
 }
 
+export async function getStaffUser(): Promise<{
+  id: string;
+  name: string;
+  email: string;
+  role: "ADMIN" | "EDITOR";
+} | null> {
+  const admin = await getAdminUser();
+  if (admin) {
+    return {
+      id: admin.id,
+      name: admin.name,
+      email: admin.email,
+      role: "ADMIN",
+    };
+  }
+
+  const activeUser = await getActiveUser();
+  if (activeUser && activeUser.role === "EDITOR") {
+    return {
+      id: activeUser.id,
+      name: activeUser.name,
+      email: activeUser.email,
+      role: "EDITOR",
+    };
+  }
+
+  return null;
+}
+
 export async function getActiveUser() {
   const cookieStore = cookies();
   const rawToken = cookieStore.get(SESSION_COOKIE_NAME)?.value;

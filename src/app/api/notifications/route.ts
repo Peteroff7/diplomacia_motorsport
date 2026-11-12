@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getActiveUser, isAdminAuthenticated } from "@/lib/session";
+import { getActiveUser, getStaffUser, isAdminAuthenticated } from "@/lib/session";
 import {
   getUserNotifications,
   createNotification,
@@ -10,7 +10,6 @@ import { prisma } from "@/lib/prisma";
 
 export async function GET() {
   const user = await getActiveUser();
-  const isAdmin = isAdminAuthenticated();
 
   const teamId = user?.ownedTeam?.id || null;
   const notifications = await getUserNotifications(user?.id, teamId);
@@ -25,7 +24,8 @@ export async function POST(req: NextRequest) {
   try {
     const user = await getActiveUser();
     const isAdmin = isAdminAuthenticated();
-    if (!user && !isAdmin) {
+    const staff = await getStaffUser();
+    if (!user && !isAdmin && !staff) {
       return NextResponse.json({ error: "Não autenticado." }, { status: 401 });
     }
 
@@ -60,11 +60,11 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ success: true });
     }
 
-    // 3. Notificação Geral do Sistema / Treinos / Corridas (Admin)
+    // 3. Notificação Geral do Sistema / Treinos / Corridas (Admin ou Editor)
     if (action === "BROADCAST_GENERAL") {
-      if (!isAdmin) {
+      if (!staff) {
         return NextResponse.json(
-          { error: "Apenas administradores podem disparar comunicados gerais." },
+          { error: "Apenas administradores ou editores podem disparar comunicados gerais." },
           { status: 403 }
         );
       }

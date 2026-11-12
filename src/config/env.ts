@@ -13,6 +13,12 @@ export const serverEnv = {
   get adminPassword(): string {
     return process.env.ADMIN_PASSWORD || "";
   },
+  get editorEmail(): string {
+    return (process.env.EDITOR_EMAIL || "editor@dpmotor.com").toLowerCase().trim();
+  },
+  get editorPassword(): string {
+    return process.env.EDITOR_PASSWORD || "";
+  },
   get adminSessionSecret(): string {
     return (
       process.env.ADMIN_SESSION_SECRET || "dm-motorsport-server-secret-2026-v1"

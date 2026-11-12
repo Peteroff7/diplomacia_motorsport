@@ -1,6 +1,6 @@
 import React from "react";
 import { prisma } from "@/lib/prisma";
-import { isAdminAuthenticated } from "@/lib/session";
+import { getStaffUser } from "@/lib/session";
 import { getSponsors, SPONSORS_CONFIG_RECORD_ID } from "@/lib/sponsors";
 import { AdminClient } from "@/components/AdminClient";
 import { AdminLoginGate } from "@/components/AdminLoginGate";
@@ -8,10 +8,13 @@ import { AdminLoginGate } from "@/components/AdminLoginGate";
 export const dynamic = "force-dynamic";
 
 export default async function AdminPage() {
-  // Protege a rota /admin exigindo autenticação administrativa via cookie HttpOnly
-  if (!isAdminAuthenticated()) {
+  // Protege a rota /admin exigindo autenticação como ADMIN ou EDITOR
+  const staff = await getStaffUser();
+  if (!staff) {
     return <AdminLoginGate />;
   }
+
+  const isAdmin = staff.role === "ADMIN";
 
   const activeSeason = await prisma.season.findFirst({
     where: { status: "ACTIVE" },
@@ -21,15 +24,17 @@ export default async function AdminPage() {
     return null;
   }
 
-  const [teams, races, drivers, circuits, auditLogs, sponsors] =
+  const [teams, races, drivers, circuits, auditLogs, sponsors, users] =
     await Promise.all([
-      prisma.team.findMany({
-        include: {
-          owner: true,
-          drivers: { where: { isTitular: true } },
-        },
-        orderBy: { createdAt: "desc" },
-      }),
+      isAdmin
+        ? prisma.team.findMany({
+            include: {
+              owner: true,
+              drivers: { where: { isTitular: true } },
+            },
+            orderBy: { createdAt: "desc" },
+          })
+        : Promise.resolve([]),
       prisma.race.findMany({
         where: { seasonId: activeSeason.id },
         include: { circuit: true },
@@ -42,21 +47,32 @@ export default async function AdminPage() {
       prisma.circuit.findMany({
         orderBy: { name: "asc" },
       }),
-      prisma.auditLog.findMany({
-        where: {
-          id: {
-            notIn: [SPONSORS_CONFIG_RECORD_ID, "system-notifications-data"],
-          },
-        },
-        include: { admin: true },
-        orderBy: { createdAt: "desc" },
-        take: 40,
-      }),
+      isAdmin
+        ? prisma.auditLog.findMany({
+            where: {
+              id: {
+                notIn: [SPONSORS_CONFIG_RECORD_ID, "system-notifications-data"],
+              },
+            },
+            include: { admin: true },
+            orderBy: { createdAt: "desc" },
+            take: 40,
+          })
+        : Promise.resolve([]),
       getSponsors(),
+      isAdmin
+        ? prisma.user.findMany({
+            where: { role: { not: "ADMIN" } },
+            select: { id: true, name: true, role: true },
+            orderBy: { name: "asc" },
+          })
+        : Promise.resolve([]),
     ]);
 
   return (
     <AdminClient
+      staffRole={staff.role}
+      staffName={staff.name}
       season={{
         id: activeSeason.id,
         name: activeSeason.name,
@@ -67,22 +83,26 @@ export default async function AdminPage() {
         maxAttrPointsPerDriver: activeSeason.maxAttrPointsPerDriver,
         regulationSummary: activeSeason.regulationSummary,
       }}
-      teamRequests={teams.map((t) => ({
-        id: t.id,
-        name: t.name,
-        shortName: t.shortName,
-        primaryColor: t.primaryColor,
-        secondaryColor: t.secondaryColor,
-        status: t.status,
-        rejectionReason: t.rejectionReason,
-        requestedCarModel: t.requestedCarModel,
-        requestedJoinAsDriver: t.requestedJoinAsDriver,
-        allowSingleDriverException: t.allowSingleDriverException,
-        ownerName: t.owner.name,
-        budget: t.budget,
-        titularDriversCount: t.drivers.length,
-        createdAt: t.createdAt.toISOString(),
-      }))}
+      teamRequests={
+        isAdmin
+          ? teams.map((t) => ({
+              id: t.id,
+              name: t.name,
+              shortName: t.shortName,
+              primaryColor: t.primaryColor,
+              secondaryColor: t.secondaryColor,
+              status: t.status,
+              rejectionReason: t.rejectionReason,
+              requestedCarModel: t.requestedCarModel,
+              requestedJoinAsDriver: t.requestedJoinAsDriver,
+              allowSingleDriverException: t.allowSingleDriverException,
+              ownerName: t.owner.name,
+              budget: t.budget,
+              titularDriversCount: t.drivers.length,
+              createdAt: t.createdAt.toISOString(),
+            }))
+          : []
+      }
       races={races.map((r) => ({
         id: r.id,
         roundNumber: r.roundNumber,
@@ -98,7 +118,7 @@ export default async function AdminPage() {
         code: d.code,
         number: d.number,
         teamName: d.team?.shortName || "FREE",
-        availablePoints: d.availablePoints,
+        availablePoints: isAdmin ? d.availablePoints : undefined,
         level: d.level,
       }))}
       circuits={circuits.map((c) => ({
@@ -109,17 +129,22 @@ export default async function AdminPage() {
         city: c.city,
       }))}
       sponsors={sponsors}
-      auditLogs={auditLogs.map((log) => ({
-        id: log.id,
-        adminName: log.admin.name,
-        actionType: log.actionType,
-        targetEntity: log.targetEntity,
-        summary: log.summary,
-        reason: log.reason,
-        previousState: log.previousState,
-        newState: log.newState,
-        createdAt: log.createdAt.toISOString(),
-      }))}
+      users={users}
+      auditLogs={
+        isAdmin
+          ? auditLogs.map((log) => ({
+              id: log.id,
+              adminName: log.admin.name,
+              actionType: log.actionType,
+              targetEntity: log.targetEntity,
+              summary: log.summary,
+              reason: log.reason,
+              previousState: log.previousState,
+              newState: log.newState,
+              createdAt: log.createdAt.toISOString(),
+            }))
+          : []
+      }
     />
   );
 }
