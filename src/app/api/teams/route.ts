@@ -2,6 +2,10 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getActiveUser, isAdminAuthenticated } from "@/lib/session";
 import { recalculateSeasonStandings } from "@/lib/standings";
+import {
+  parseCarVisualConfig,
+  serializeCarVisualConfig,
+} from "@/lib/car-visuals";
 
 export async function GET() {
   const activeUser = await getActiveUser();
@@ -110,6 +114,7 @@ export async function POST(req: NextRequest) {
       secondaryColor,
       carModelName,
       joinAsDriver,
+      carVisual,
     } = body;
 
     if (!name || !shortName || String(shortName).trim().length !== 3) {
@@ -127,6 +132,11 @@ export async function POST(req: NextRequest) {
     const normalizedModel = carModelName
       ? String(carModelName).trim()
       : `${normalizedShort}-26`;
+    const serializedVisual = serializeCarVisualConfig(
+      parseCarVisualConfig(
+        carVisual ? JSON.stringify(carVisual) : undefined
+      )
+    );
 
     const duplicate = await prisma.team.findFirst({
       where: {
@@ -149,6 +159,7 @@ export async function POST(req: NextRequest) {
         data: {
           name: normalizedName,
           shortName: normalizedShort,
+          logoUrl: serializedVisual,
           primaryColor: primaryColor || "#E10600",
           secondaryColor: secondaryColor || "#FFFFFF",
           requestedCarModel: normalizedModel,
@@ -163,6 +174,7 @@ export async function POST(req: NextRequest) {
         data: {
           name: normalizedName,
           shortName: normalizedShort,
+          logoUrl: serializedVisual,
           primaryColor: primaryColor || "#E10600",
           secondaryColor: secondaryColor || "#FFFFFF",
           budget: 10000000,
@@ -204,6 +216,7 @@ export async function PATCH(req: NextRequest) {
       primaryColor,
       secondaryColor,
       modelName,
+      carVisual,
     } = body;
 
     const team = await prisma.team.findUnique({
@@ -252,6 +265,33 @@ export async function PATCH(req: NextRequest) {
         success: true,
         message: "Escuderia apagada com sucesso.",
       });
+    }
+
+    if (action === "UPDATE_BRANDING") {
+      const updatedLogoUrl = carVisual
+        ? serializeCarVisualConfig(
+            parseCarVisualConfig(JSON.stringify(carVisual))
+          )
+        : team.logoUrl;
+
+      await prisma.team.update({
+        where: { id: team.id },
+        data: {
+          primaryColor: primaryColor || team.primaryColor,
+          secondaryColor: secondaryColor || team.secondaryColor,
+          logoUrl: updatedLogoUrl,
+          requestedCarModel: modelName
+            ? String(modelName).trim()
+            : team.requestedCarModel,
+        },
+      });
+      if (modelName && team.cars[0]) {
+        await prisma.car.update({
+          where: { id: team.cars[0].id },
+          data: { modelName: String(modelName).trim() },
+        });
+      }
+      return NextResponse.json({ success: true });
     }
 
     if (team.status !== "APPROVED") {
@@ -333,23 +373,6 @@ export async function PATCH(req: NextRequest) {
           isTitular: false,
         },
       });
-      return NextResponse.json({ success: true });
-    }
-
-    if (action === "UPDATE_BRANDING") {
-      await prisma.team.update({
-        where: { id: team.id },
-        data: {
-          primaryColor: primaryColor || team.primaryColor,
-          secondaryColor: secondaryColor || team.secondaryColor,
-        },
-      });
-      if (modelName && team.cars[0]) {
-        await prisma.car.update({
-          where: { id: team.cars[0].id },
-          data: { modelName: String(modelName).trim() },
-        });
-      }
       return NextResponse.json({ success: true });
     }
 

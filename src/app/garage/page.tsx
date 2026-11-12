@@ -138,6 +138,7 @@ export default async function GaragePage() {
           shortName: team.shortName,
           primaryColor: team.primaryColor,
           secondaryColor: team.secondaryColor,
+          logoUrl: team.logoUrl,
           budget: team.budget,
         }}
         car={{

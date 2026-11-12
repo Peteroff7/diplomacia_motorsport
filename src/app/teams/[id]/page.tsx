@@ -2,8 +2,11 @@ import React from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
-import { getActiveUser } from "@/lib/session";
+import { getActiveUser, isAdminAuthenticated } from "@/lib/session";
 import { formatTotalRaceTime } from "@/engine/simulator";
+import { F1CarVisualizer } from "@/components/F1CarVisualizer";
+import { TeamCarCustomizerModal } from "@/components/TeamCarCustomizerModal";
+import { parseCarVisualConfig } from "@/lib/car-visuals";
 import {
   Shield,
   Users,
@@ -21,6 +24,7 @@ export default async function TeamDetailPage({
 }: {
   params: { id: string };
 }) {
+  const isAdmin = isAdminAuthenticated();
   const activeUser = await getActiveUser();
   const team = await prisma.team.findUnique({
     where: { id: params.id },
@@ -131,6 +135,38 @@ export default async function TeamDetailPage({
               </div>
             </div>
           </div>
+        </div>
+
+        {/* Showroom Oficial do Monoposto + Botão Escolha do Chassi */}
+        <div className="mt-6 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="text-xs font-bold uppercase tracking-wider text-slate-300">
+              Showroom Oficial do Monoposto ({currentCar?.modelName || team.requestedCarModel})
+            </span>
+            {(activeUser?.id === team.ownerId || isAdmin) && (
+              <TeamCarCustomizerModal
+                teamId={team.id}
+                teamName={team.name}
+                shortName={team.shortName}
+                initialPrimaryColor={team.primaryColor}
+                initialSecondaryColor={team.secondaryColor}
+                initialModelName={
+                  currentCar?.modelName || team.requestedCarModel
+                }
+                initialLogoUrl={team.logoUrl}
+                carNumber={team.drivers[0]?.number ?? 1}
+                buttonLabel="Escolha do Chassi & Pintura"
+              />
+            )}
+          </div>
+          <F1CarVisualizer
+            primaryColor={team.primaryColor}
+            secondaryColor={team.secondaryColor}
+            shortName={team.shortName}
+            modelName={currentCar?.modelName || team.requestedCarModel}
+            carNumber={team.drivers[0]?.number ?? 1}
+            config={parseCarVisualConfig(team.logoUrl)}
+          />
         </div>
       </section>
 

@@ -3,6 +3,9 @@
 import React, { useState } from "react";
 import { useRouter } from "next/navigation";
 import { getCarUpgradeCost } from "@/engine/progression";
+import { F1CarVisualizer } from "@/components/F1CarVisualizer";
+import { TeamCarCustomizerModal } from "@/components/TeamCarCustomizerModal";
+import { parseCarVisualConfig } from "@/lib/car-visuals";
 import {
   Wrench,
   DollarSign,
@@ -22,6 +25,7 @@ interface GarageClientProps {
     shortName: string;
     primaryColor: string;
     secondaryColor: string;
+    logoUrl?: string | null;
     budget: number;
   };
   car: {
@@ -237,6 +241,34 @@ export function GarageClient({
               </div>
             </div>
           </div>
+        </div>
+
+        {/* Visualizador de Estúdio do Monoposto + Escolha do Chassi */}
+        <div className="mt-6 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="text-xs font-bold uppercase tracking-wider text-slate-300">
+              Visual do Monoposto & Identidade da Equipe
+            </span>
+            <TeamCarCustomizerModal
+              teamId={team.id}
+              teamName={team.name}
+              shortName={team.shortName}
+              initialPrimaryColor={team.primaryColor}
+              initialSecondaryColor={team.secondaryColor}
+              initialModelName={car.modelName}
+              initialLogoUrl={team.logoUrl}
+              carNumber={teamDrivers[0]?.number ?? 1}
+              buttonLabel="Escolha do Chassi & Pintura"
+            />
+          </div>
+          <F1CarVisualizer
+            primaryColor={team.primaryColor}
+            secondaryColor={team.secondaryColor}
+            shortName={team.shortName}
+            modelName={car.modelName}
+            carNumber={teamDrivers[0]?.number ?? 1}
+            config={parseCarVisualConfig(team.logoUrl)}
+          />
         </div>
       </div>
 

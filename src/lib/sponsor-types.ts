@@ -24,3 +24,4 @@ export interface SponsorBanner {
 }
 
 export const SPONSORS_CONFIG_RECORD_ID = "system-sponsors-config";
+

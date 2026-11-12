@@ -1,10 +1,13 @@
 import React from "react";
 import Link from "next/link";
 import { prisma } from "@/lib/prisma";
-import { getActiveUser } from "@/lib/session";
+import { getActiveUser, isAdminAuthenticated } from "@/lib/session";
 import { CreateTeamModal } from "@/components/CreateTeamModal";
 import { DynamicSection } from "@/components/DynamicSection";
 import { SponsorBannerDisplay } from "@/components/SponsorBannerDisplay";
+import { F1CarVisualizer } from "@/components/F1CarVisualizer";
+import { TeamCarCustomizerModal } from "@/components/TeamCarCustomizerModal";
+import { parseCarVisualConfig } from "@/lib/car-visuals";
 import { getSponsors } from "@/lib/sponsors";
 import {
   Shield,
@@ -21,6 +24,7 @@ import {
 export const dynamic = "force-dynamic";
 
 export default async function TeamsPage() {
+  const isAdmin = isAdminAuthenticated();
   const [activeUser, activeSeason, sponsors] = await Promise.all([
     getActiveUser(),
     prisma.season.findFirst({
@@ -198,6 +202,21 @@ export default async function TeamsPage() {
                 )}
               </div>
             </div>
+
+            <TeamCarCustomizerModal
+              teamId={myTeamRequest.id}
+              teamName={myTeamRequest.name}
+              shortName={myTeamRequest.shortName}
+              initialPrimaryColor={myTeamRequest.primaryColor}
+              initialSecondaryColor={myTeamRequest.secondaryColor}
+              initialModelName={
+                myTeamRequest.cars[0]?.modelName ||
+                myTeamRequest.requestedCarModel
+              }
+              initialLogoUrl={myTeamRequest.logoUrl}
+              carNumber={myTeamRequest.drivers[0]?.number ?? 1}
+              buttonLabel="Escolha do Chassi"
+            />
           </div>
         </div>
       )}
@@ -273,8 +292,21 @@ export default async function TeamsPage() {
                   </div>
                 </div>
 
+                {/* Visualizador do Monoposto Oficial da Escuderia */}
+                <div className="mt-4">
+                  <F1CarVisualizer
+                    primaryColor={team.primaryColor}
+                    secondaryColor={team.secondaryColor}
+                    shortName={team.shortName}
+                    modelName={car?.modelName || team.requestedCarModel}
+                    carNumber={team.drivers[0]?.number ?? 1}
+                    config={parseCarVisualConfig(team.logoUrl)}
+                    compact
+                  />
+                </div>
+
                 {/* Dupla de Pilotos Titulares */}
-                <div className="mt-5">
+                <div className="mt-4">
                   <div className="mb-2 flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-slate-400">
                     <span className="flex items-center gap-1.5">
                       <Users className="h-3.5 w-3.5" />
@@ -380,18 +412,36 @@ export default async function TeamsPage() {
                   </div>
                 )}
 
-                <div className="mt-4 flex items-center justify-between pt-1 text-xs">
+                <div className="mt-4 flex flex-wrap items-center justify-between gap-2 pt-1 text-xs">
                   <span className="text-slate-400">
                     Vitórias: {standing?.wins ?? 0} • Pódios:{" "}
                     {standing?.podiums ?? 0}
                   </span>
-                  <Link
-                    href={`/teams/${team.id}`}
-                    className="inline-flex items-center gap-1 font-bold text-red-400 hover:text-red-300"
-                  >
-                    <span>Página da Escuderia</span>
-                    <ArrowRight className="h-3.5 w-3.5" />
-                  </Link>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {(activeUser?.id === team.ownerId || isAdmin) && (
+                      <TeamCarCustomizerModal
+                        teamId={team.id}
+                        teamName={team.name}
+                        shortName={team.shortName}
+                        initialPrimaryColor={team.primaryColor}
+                        initialSecondaryColor={team.secondaryColor}
+                        initialModelName={
+                          car?.modelName || team.requestedCarModel
+                        }
+                        initialLogoUrl={team.logoUrl}
+                        carNumber={team.drivers[0]?.number ?? 1}
+                        buttonLabel="Escolha do Chassi"
+                        buttonVariant="outline"
+                      />
+                    )}
+                    <Link
+                      href={`/teams/${team.id}`}
+                      className="inline-flex items-center gap-1 font-bold text-red-400 hover:text-red-300"
+                    >
+                      <span>Página da Escuderia</span>
+                      <ArrowRight className="h-3.5 w-3.5" />
+                    </Link>
+                  </div>
                 </div>
               </div>
             );
