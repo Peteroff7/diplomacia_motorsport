@@ -6,7 +6,7 @@ export default function GarageLoading() {
     <SeasonRouteLoading
       title="Garagem Oficial & Engenharia P&D"
       subtitle="Consultando orçamento da escuderia, evolução do monoposto e vagas de pilotos."
-      contextualMessage="Conectando ao servidor..."
+      contextualMessage="Carregando dados..."
       cardsCount={2}
     />
   );

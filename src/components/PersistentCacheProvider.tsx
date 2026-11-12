@@ -94,44 +94,7 @@ export function PersistentCacheProvider({
         triggerSync,
       }}
     >
-      {isOfflineFallback && lastSyncAt && (
-        <div className="border-b border-amber-500/40 bg-amber-950/60 px-4 py-1.5 text-center text-xs text-amber-200">
-          <span>
-            Modo de contingência ativo: exibindo catálogo local sincronizado em{" "}
-            <strong className="font-mono">
-              {new Date(lastSyncAt).toLocaleString("pt-BR")}
-            </strong>
-            .
-          </span>
-          <button
-            onClick={() => triggerSync(false)}
-            className="ml-3 inline-flex items-center gap-1 rounded bg-amber-500/20 px-2 py-0.5 font-bold text-amber-300 hover:bg-amber-500/30"
-          >
-            <RefreshCw className="h-3 w-3" />
-            <span>Reconectar</span>
-          </button>
-        </div>
-      )}
       {children}
-      {/* Indicador discreto do Cache Persistente IndexedDB no canto inferior */}
-      {lastSyncAt && (
-        <div className="fixed bottom-3 right-3 z-30 hidden sm:flex items-center gap-2 rounded-full border border-motorsport-border bg-[#0B0E17]/90 px-3 py-1 text-[10px] text-slate-400 shadow-lg backdrop-blur">
-          <Database className="h-3 w-3 text-emerald-400" />
-          <span>
-            Cache IndexedDB v1.1 • Sinc.{" "}
-            {new Date(lastSyncAt).toLocaleTimeString("pt-BR")}
-          </span>
-          <button
-            onClick={() => triggerSync(true)}
-            title="Forçar sincronização do cache local"
-            className="text-slate-400 hover:text-white"
-          >
-            <RefreshCw
-              className={`h-3 w-3 ${isSyncing ? "animate-spin text-red-400" : ""}`}
-            />
-          </button>
-        </div>
-      )}
     </CacheContext.Provider>
   );
 }

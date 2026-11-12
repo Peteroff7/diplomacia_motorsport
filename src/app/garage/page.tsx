@@ -127,7 +127,7 @@ export default async function GaragePage() {
   return (
     <DynamicSection
       section="garage"
-      loadingMessage="Conectando ao servidor..."
+      loadingMessage="Carregando dados..."
       queryParams={{ teamId: team.id }}
       skeletonRows={3}
     >

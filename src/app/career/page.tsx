@@ -78,7 +78,7 @@ export default async function CareerPage() {
   return (
     <DynamicSection
       section="career"
-      loadingMessage="Conectando ao servidor..."
+      loadingMessage="Carregando dados..."
       queryParams={{ driverId: driver.id }}
       skeletonRows={3}
     >

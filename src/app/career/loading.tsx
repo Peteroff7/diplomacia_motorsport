@@ -6,7 +6,7 @@ export default function CareerLoading() {
     <SeasonRouteLoading
       title="Central de Carreira & Progressão de Piloto"
       subtitle="Sincronizando XP acumulado, nível de superlicença e atributos atualizados."
-      contextualMessage="Conectando ao servidor..."
+      contextualMessage="Carregando dados..."
       cardsCount={2}
     />
   );

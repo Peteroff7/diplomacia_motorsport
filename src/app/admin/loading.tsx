@@ -6,7 +6,7 @@ export default function AdminLoading() {
     <SeasonRouteLoading
       title="Painel Administrativo FIA Diplomacia"
       subtitle="Carregando solicitações de escuderias, etapas da temporada e log de auditoria."
-      contextualMessage="Conectando ao servidor..."
+      contextualMessage="Carregando dados..."
       cardsCount={3}
     />
   );
