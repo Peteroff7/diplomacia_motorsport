@@ -243,6 +243,12 @@ export default async function TeamsPage() {
             const isReadyToRace =
               titularCount === 2 ||
               (team.allowSingleDriverException && titularCount >= 1);
+            const isOwner = Boolean(activeUser && activeUser.id === team.ownerId);
+            const canViewBudget = Boolean(
+              activeUser &&
+                (activeUser.id === team.ownerId ||
+                  team.drivers.some((d) => d.userId === activeUser.id))
+            );
 
             return (
               <div
@@ -370,10 +376,12 @@ export default async function TeamsPage() {
                         <Wrench className="h-3.5 w-3.5 text-amber-400" />
                         Chassi: {car.modelName} (OVR {car.overall})
                       </span>
-                      <span className="flex items-center gap-1 font-mono text-xs text-emerald-400">
-                        <DollarSign className="h-3.5 w-3.5" />
-                        {team.budget.toLocaleString("pt-BR")}
-                      </span>
+                      {canViewBudget && (
+                        <span className="flex items-center gap-1 font-mono text-xs text-emerald-400">
+                          <DollarSign className="h-3.5 w-3.5" />
+                          {team.budget.toLocaleString("pt-BR")}
+                        </span>
+                      )}
                     </div>
                     <div className="grid grid-cols-4 gap-2 text-center text-[11px]">
                       <div className="rounded bg-motorsport-surface p-1.5">
@@ -418,7 +426,7 @@ export default async function TeamsPage() {
                     {standing?.podiums ?? 0}
                   </span>
                   <div className="flex flex-wrap items-center gap-2">
-                    {(activeUser?.id === team.ownerId || isAdmin) && (
+                    {isOwner && (
                       <TeamCarCustomizerModal
                         teamId={team.id}
                         teamName={team.name}

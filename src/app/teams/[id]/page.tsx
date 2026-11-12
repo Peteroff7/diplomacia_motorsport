@@ -63,6 +63,12 @@ export default async function TeamDetailPage({
 
   const currentCar = team.cars[0];
   const currentStanding = team.standings[0];
+  const isOwner = Boolean(activeUser && activeUser.id === team.ownerId);
+  const canViewBudget = Boolean(
+    activeUser &&
+      (activeUser.id === team.ownerId ||
+        team.drivers.some((d) => d.userId === activeUser.id))
+  );
 
   return (
     <div className="space-y-8">
@@ -109,7 +115,11 @@ export default async function TeamDetailPage({
             </div>
           </div>
 
-          <div className="grid grid-cols-3 gap-3 text-center">
+          <div
+            className={`grid gap-3 text-center ${
+              canViewBudget ? "grid-cols-3" : "grid-cols-2"
+            }`}
+          >
             <div className="rounded-xl border border-motorsport-border bg-[#08090E] px-4 py-3">
               <div className="text-[10px] uppercase text-slate-400">
                 Posição Atual
@@ -126,14 +136,16 @@ export default async function TeamDetailPage({
                 {currentStanding?.points ?? 0}
               </div>
             </div>
-            <div className="rounded-xl border border-motorsport-border bg-[#08090E] px-4 py-3">
-              <div className="text-[10px] uppercase text-slate-400">
-                Orçamento
+            {canViewBudget && (
+              <div className="rounded-xl border border-motorsport-border bg-[#08090E] px-4 py-3">
+                <div className="text-[10px] uppercase text-slate-400">
+                  Orçamento
+                </div>
+                <div className="font-mono text-sm font-bold text-emerald-400">
+                  ${(team.budget / 1000000).toFixed(2)}M
+                </div>
               </div>
-              <div className="font-mono text-sm font-bold text-emerald-400">
-                ${(team.budget / 1000000).toFixed(2)}M
-              </div>
-            </div>
+            )}
           </div>
         </div>
 
@@ -143,7 +155,7 @@ export default async function TeamDetailPage({
             <span className="text-xs font-bold uppercase tracking-wider text-slate-300">
               Showroom Oficial do Monoposto ({currentCar?.modelName || team.requestedCarModel})
             </span>
-            {(activeUser?.id === team.ownerId || isAdmin) && (
+            {isOwner && (
               <TeamCarCustomizerModal
                 teamId={team.id}
                 teamName={team.name}

@@ -37,7 +37,19 @@ export async function GET() {
     orderBy: { createdAt: "asc" },
   });
 
-  const approvedTeams = allTeams.filter((t) => t.status === "APPROVED");
+  const approvedTeams = allTeams
+    .filter((t) => t.status === "APPROVED")
+    .map((t) => {
+      const canViewBudget = Boolean(
+        activeUser &&
+          (activeUser.id === t.ownerId ||
+            t.drivers.some((d) => d.userId === activeUser.id))
+      );
+      return {
+        ...t,
+        budget: canViewBudget ? t.budget : undefined,
+      };
+    });
   const myTeamRequest = activeUser
     ? allTeams.find((t) => t.ownerId === activeUser.id) || null
     : null;
@@ -268,6 +280,16 @@ export async function PATCH(req: NextRequest) {
     }
 
     if (action === "UPDATE_BRANDING") {
+      if (!user || team.ownerId !== user.id) {
+        return NextResponse.json(
+          {
+            error:
+              "Somente o dono da escuderia pode alterar o esquema de cores e o modelo/chassi do carro.",
+          },
+          { status: 403 }
+        );
+      }
+
       const updatedLogoUrl = carVisual
         ? serializeCarVisualConfig(
             parseCarVisualConfig(JSON.stringify(carVisual))
