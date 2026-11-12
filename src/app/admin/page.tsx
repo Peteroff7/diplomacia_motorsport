@@ -34,7 +34,6 @@ export default async function AdminPage() {
       orderBy: { roundNumber: "asc" },
     }),
     prisma.driver.findMany({
-      where: { isTitular: true },
       include: { team: true },
       orderBy: { number: "asc" },
     }),
@@ -72,6 +71,7 @@ export default async function AdminPage() {
         requestedJoinAsDriver: t.requestedJoinAsDriver,
         allowSingleDriverException: t.allowSingleDriverException,
         ownerName: t.owner.name,
+        budget: t.budget,
         titularDriversCount: t.drivers.length,
         createdAt: t.createdAt.toISOString(),
       }))}
@@ -90,6 +90,8 @@ export default async function AdminPage() {
         code: d.code,
         number: d.number,
         teamName: d.team?.shortName || "FREE",
+        availablePoints: d.availablePoints,
+        level: d.level,
       }))}
       circuits={circuits.map((c) => ({
         id: c.id,

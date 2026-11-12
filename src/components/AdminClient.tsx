@@ -38,6 +38,7 @@ interface AdminTeamRequestRow {
   requestedJoinAsDriver: boolean;
   allowSingleDriverException: boolean;
   ownerName: string;
+  budget?: number;
   titularDriversCount: number;
   createdAt: string;
 }
@@ -58,6 +59,8 @@ interface AdminDriverOption {
   code: string;
   number: number;
   teamName: string;
+  availablePoints?: number;
+  level?: number;
 }
 
 interface AdminCircuitOption {
@@ -161,6 +164,17 @@ export function AdminClient({
   const [circuitImageUrlInput, setCircuitImageUrlInput] = useState(
     circuits[0]?.imageUrl || ""
   );
+
+  // Estado de Restituição / Ajuste de Dinheiro de Escuderia e Pontos de Piloto
+  const [budgetTeamId, setBudgetTeamId] = useState(teamRequests[0]?.id || "");
+  const [budgetMode, setBudgetMode] = useState<"ADD" | "SET">("ADD");
+  const [budgetAmount, setBudgetAmount] = useState("1000000");
+  const [budgetReason, setBudgetReason] = useState("");
+
+  const [pointsDriverId, setPointsDriverId] = useState(drivers[0]?.id || "");
+  const [pointsMode, setPointsMode] = useState<"ADD" | "SET">("ADD");
+  const [pointsAmount, setPointsAmount] = useState("2");
+  const [pointsReason, setPointsReason] = useState("");
 
   async function callAdminApi(payload: Record<string, unknown>, okMsg: string) {
     setError("");
@@ -288,7 +302,8 @@ export function AdminClient({
                           <div>
                             <div className="font-bold text-white">{t.name}</div>
                             <div className="font-mono text-[10px] text-slate-400">
-                              Chassi: {t.requestedCarModel}
+                              Chassi: {t.requestedCarModel} • Saldo: ${" "}
+                              {(t.budget ?? 10000000).toLocaleString("pt-BR")}
                             </div>
                           </div>
                         </div>
@@ -486,6 +501,274 @@ export function AdminClient({
             </table>
           </div>
         )}
+      </section>
+
+      {/* Painel de Restituição e Ajuste Manual de Recursos (Dinheiro de Escuderias & Pontos de Pilotos) */}
+      <section className="rounded-2xl border border-motorsport-border bg-motorsport-surface p-6">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <DollarSign className="h-5 w-5 text-emerald-400" />
+            <h2 className="font-display text-base font-bold uppercase text-white">
+              Restituição & Ajuste Manual de Recursos (Equipes e Pilotos)
+            </h2>
+          </div>
+          <span className="text-[11px] text-slate-400">
+            Adicione, remova ou redefina o saldo financeiro de escuderias e os pontos de atributos de pilotos.
+          </span>
+        </div>
+
+        <div className="grid gap-6 lg:grid-cols-2">
+          {/* Card 1: Orçamento de Escuderias */}
+          <div className="rounded-xl border border-motorsport-border bg-[#0B0E17] p-5">
+            <h3 className="mb-3 font-display text-xs font-bold uppercase tracking-wider text-emerald-400">
+              1. Ajustar Orçamento de Escuderia ($)
+            </h3>
+
+            {teamRequests.length === 0 ? (
+              <p className="text-xs text-slate-400">
+                Nenhuma escuderia cadastrada no momento.
+              </p>
+            ) : (
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  callAdminApi(
+                    {
+                      action: "ADJUST_TEAM_BUDGET",
+                      teamId: budgetTeamId || teamRequests[0]?.id,
+                      mode: budgetMode,
+                      amount: Number(budgetAmount),
+                      reason: budgetReason,
+                    },
+                    "Orçamento da escuderia atualizado com sucesso!"
+                  );
+                  setBudgetReason("");
+                }}
+                className="space-y-3 text-xs"
+              >
+                <div>
+                  <label className="mb-1 block font-semibold uppercase text-slate-300">
+                    Escuderia
+                  </label>
+                  <select
+                    value={budgetTeamId}
+                    onChange={(e) => setBudgetTeamId(e.target.value)}
+                    className="w-full rounded-lg border border-motorsport-border bg-[#08090E] px-3 py-2 text-white"
+                  >
+                    {teamRequests.map((t) => (
+                      <option key={t.id} value={t.id}>
+                        {t.name} ({t.shortName}) — Saldo atual: ${" "}
+                        {(t.budget ?? 10000000).toLocaleString("pt-BR")}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label className="mb-1 block font-semibold uppercase text-slate-300">
+                      Operação
+                    </label>
+                    <select
+                      value={budgetMode}
+                      onChange={(e) =>
+                        setBudgetMode(e.target.value as "ADD" | "SET")
+                      }
+                      className="w-full rounded-lg border border-motorsport-border bg-[#08090E] px-3 py-2 text-white"
+                    >
+                      <option value="ADD">Somar (+) / Subtrair (-)</option>
+                      <option value="SET">Definir Saldo Exato (=)</option>
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="mb-1 block font-semibold uppercase text-slate-300">
+                      Valor ($)
+                    </label>
+                    <input
+                      type="number"
+                      step={50000}
+                      required
+                      value={budgetAmount}
+                      onChange={(e) => setBudgetAmount(e.target.value)}
+                      className="w-full rounded-lg border border-motorsport-border bg-[#08090E] px-3 py-2 font-mono text-white"
+                    />
+                  </div>
+                </div>
+
+                {/* Botões Rápidos de Valor */}
+                <div className="flex flex-wrap gap-1.5">
+                  {[
+                    { label: "+$ 350k", val: "350000" },
+                    { label: "+$ 500k", val: "500000" },
+                    { label: "+$ 1M", val: "1000000" },
+                    { label: "+$ 2.5M", val: "2500000" },
+                    { label: "+$ 5M", val: "5000000" },
+                    { label: "-$ 500k", val: "-500000" },
+                  ].map((preset) => (
+                    <button
+                      key={preset.label}
+                      type="button"
+                      onClick={() => {
+                        setBudgetMode("ADD");
+                        setBudgetAmount(preset.val);
+                      }}
+                      className="rounded border border-motorsport-border bg-[#08090E] px-2 py-1 font-mono text-[10px] text-slate-300 hover:border-emerald-500/50 hover:text-emerald-300"
+                    >
+                      {preset.label}
+                    </button>
+                  ))}
+                </div>
+
+                <div>
+                  <label className="mb-1 block font-semibold uppercase text-slate-300">
+                    Motivo / Justificativa (Opcional)
+                  </label>
+                  <input
+                    type="text"
+                    value={budgetReason}
+                    onChange={(e) => setBudgetReason(e.target.value)}
+                    placeholder="Ex: Restituição de bug, premiação extra ou correção de saldo"
+                    className="w-full rounded-lg border border-motorsport-border bg-[#08090E] px-3 py-2 text-white"
+                  />
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={loading}
+                  className="w-full rounded-xl bg-emerald-600 py-2.5 font-bold uppercase text-white transition hover:bg-emerald-500 disabled:opacity-50"
+                >
+                  Aplicar Ajuste Financeiro na Escuderia
+                </button>
+              </form>
+            )}
+          </div>
+
+          {/* Card 2: Pontos de Atributo de Pilotos */}
+          <div className="rounded-xl border border-motorsport-border bg-[#0B0E17] p-5">
+            <h3 className="mb-3 font-display text-xs font-bold uppercase tracking-wider text-amber-400">
+              2. Ajustar Pontos de Atributos de Piloto
+            </h3>
+
+            {drivers.length === 0 ? (
+              <p className="text-xs text-slate-400">
+                Nenhum piloto cadastrado no momento.
+              </p>
+            ) : (
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  callAdminApi(
+                    {
+                      action: "ADJUST_DRIVER_POINTS",
+                      driverId: pointsDriverId || drivers[0]?.id,
+                      mode: pointsMode,
+                      points: Number(pointsAmount),
+                      reason: pointsReason,
+                    },
+                    "Pontos de atributo do piloto atualizados com sucesso!"
+                  );
+                  setPointsReason("");
+                }}
+                className="space-y-3 text-xs"
+              >
+                <div>
+                  <label className="mb-1 block font-semibold uppercase text-slate-300">
+                    Piloto
+                  </label>
+                  <select
+                    value={pointsDriverId}
+                    onChange={(e) => setPointsDriverId(e.target.value)}
+                    className="w-full rounded-lg border border-motorsport-border bg-[#08090E] px-3 py-2 text-white"
+                  >
+                    {drivers.map((d) => (
+                      <option key={d.id} value={d.id}>
+                        #{d.number} {d.name} ({d.code} • {d.teamName}) —{" "}
+                        {d.availablePoints ?? 0} pt(s) disp.
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label className="mb-1 block font-semibold uppercase text-slate-300">
+                      Operação
+                    </label>
+                    <select
+                      value={pointsMode}
+                      onChange={(e) =>
+                        setPointsMode(e.target.value as "ADD" | "SET")
+                      }
+                      className="w-full rounded-lg border border-motorsport-border bg-[#08090E] px-3 py-2 text-white"
+                    >
+                      <option value="ADD">Somar (+) / Subtrair (-)</option>
+                      <option value="SET">Definir Total Exato (=)</option>
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="mb-1 block font-semibold uppercase text-slate-300">
+                      Quantidade de Pontos
+                    </label>
+                    <input
+                      type="number"
+                      required
+                      value={pointsAmount}
+                      onChange={(e) => setPointsAmount(e.target.value)}
+                      className="w-full rounded-lg border border-motorsport-border bg-[#08090E] px-3 py-2 font-mono text-white"
+                    />
+                  </div>
+                </div>
+
+                {/* Botões Rápidos de Pontos */}
+                <div className="flex flex-wrap gap-1.5">
+                  {[
+                    { label: "+1 pt", val: "1" },
+                    { label: "+2 pts", val: "2" },
+                    { label: "+3 pts", val: "3" },
+                    { label: "+5 pts", val: "5" },
+                    { label: "+10 pts", val: "10" },
+                    { label: "-1 pt", val: "-1" },
+                  ].map((preset) => (
+                    <button
+                      key={preset.label}
+                      type="button"
+                      onClick={() => {
+                        setPointsMode("ADD");
+                        setPointsAmount(preset.val);
+                      }}
+                      className="rounded border border-motorsport-border bg-[#08090E] px-2 py-1 font-mono text-[10px] text-slate-300 hover:border-amber-500/50 hover:text-amber-300"
+                    >
+                      {preset.label}
+                    </button>
+                  ))}
+                </div>
+
+                <div>
+                  <label className="mb-1 block font-semibold uppercase text-slate-300">
+                    Motivo / Justificativa (Opcional)
+                  </label>
+                  <input
+                    type="text"
+                    value={pointsReason}
+                    onChange={(e) => setPointsReason(e.target.value)}
+                    placeholder="Ex: Restituição de pontos de evolução ou bônus administrativo"
+                    className="w-full rounded-lg border border-motorsport-border bg-[#08090E] px-3 py-2 text-white"
+                  />
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={loading}
+                  className="w-full rounded-xl bg-amber-500 py-2.5 font-bold uppercase text-black transition hover:bg-amber-400 disabled:opacity-50"
+                >
+                  Aplicar Pontos de Atributo no Piloto
+                </button>
+              </form>
+            )}
+          </div>
+        </div>
       </section>
 
       {/* 2. Direção de Prova — Controle do Calendário e Simulação */}

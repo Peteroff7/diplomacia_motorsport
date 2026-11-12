@@ -629,6 +629,125 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ success: true, circuit: updated });
     }
 
+    if (action === "ADJUST_TEAM_BUDGET") {
+      const { teamId, amount, mode, reason } = body;
+      const numericAmount = Number(amount);
+      if (!teamId || isNaN(numericAmount)) {
+        return NextResponse.json(
+          { error: "Selecione uma escuderia e informe um valor numérico válido." },
+          { status: 400 }
+        );
+      }
+
+      const team = await prisma.team.findUnique({ where: { id: teamId } });
+      if (!team) {
+        return NextResponse.json(
+          { error: "Escuderia não encontrada." },
+          { status: 404 }
+        );
+      }
+
+      const prevBudget = team.budget;
+      const newBudget = Math.max(
+        0,
+        mode === "SET" ? Math.round(numericAmount) : Math.round(prevBudget + numericAmount)
+      );
+
+      const updated = await prisma.team.update({
+        where: { id: team.id },
+        data: { budget: newBudget },
+      });
+
+      const cleanReason =
+        reason && String(reason).trim().length > 0
+          ? String(reason).trim()
+          : "Restituição / Ajuste financeiro administrativo.";
+
+      await prisma.auditLog.create({
+        data: {
+          adminId,
+          actionType: "TEAM_BUDGET_ADJUSTED",
+          targetEntity: "Team",
+          targetId: team.id,
+          summary: `Orçamento da escuderia '${team.name}' (${team.shortName}) ajustado: $ ${prevBudget.toLocaleString(
+            "pt-BR"
+          )} → $ ${newBudget.toLocaleString("pt-BR")}.`,
+          previousState: JSON.stringify({ budget: prevBudget }),
+          newState: JSON.stringify({ budget: newBudget }),
+          reason: cleanReason,
+        },
+      });
+
+      return NextResponse.json({ success: true, team: updated });
+    }
+
+    if (action === "ADJUST_DRIVER_POINTS") {
+      const { driverId, points, mode, reason } = body;
+      const numericPoints = Number(points);
+      if (!driverId || isNaN(numericPoints)) {
+        return NextResponse.json(
+          { error: "Selecione um piloto e informe a quantidade de pontos." },
+          { status: 400 }
+        );
+      }
+
+      const driver = await prisma.driver.findUnique({ where: { id: driverId } });
+      if (!driver) {
+        return NextResponse.json(
+          { error: "Piloto não encontrado." },
+          { status: 404 }
+        );
+      }
+
+      const prevPoints = driver.availablePoints;
+      const newPoints = Math.max(
+        0,
+        mode === "SET" ? Math.round(numericPoints) : Math.round(prevPoints + numericPoints)
+      );
+      const deltaPoints = newPoints - prevPoints;
+
+      const updated = await prisma.driver.update({
+        where: { id: driver.id },
+        data: { availablePoints: newPoints },
+      });
+
+      const cleanReason =
+        reason && String(reason).trim().length > 0
+          ? String(reason).trim()
+          : "Restituição / Concessão administrativa de pontos de atributo.";
+
+      if (deltaPoints !== 0) {
+        await prisma.experienceHistory.create({
+          data: {
+            driverId: driver.id,
+            xpGained: 0,
+            reasonSummary: `Ajuste Administrativo (${
+              deltaPoints > 0 ? `+${deltaPoints}` : deltaPoints
+            } pt(s) de atributo): ${cleanReason}`,
+            breakdownJson: JSON.stringify({ adminAdjustment: deltaPoints }),
+            levelBefore: driver.level,
+            levelAfter: driver.level,
+            pointsAwarded: deltaPoints,
+          },
+        });
+      }
+
+      await prisma.auditLog.create({
+        data: {
+          adminId,
+          actionType: "DRIVER_POINTS_ADJUSTED",
+          targetEntity: "Driver",
+          targetId: driver.id,
+          summary: `Pontos de atributo do piloto #${driver.number} ${driver.name} (${driver.code}) ajustados: ${prevPoints} → ${newPoints} pt(s).`,
+          previousState: JSON.stringify({ availablePoints: prevPoints }),
+          newState: JSON.stringify({ availablePoints: newPoints }),
+          reason: cleanReason,
+        },
+      });
+
+      return NextResponse.json({ success: true, driver: updated });
+    }
+
     return NextResponse.json({ error: "Ação inválida." }, { status: 400 });
   } catch (err: unknown) {
     const message =
