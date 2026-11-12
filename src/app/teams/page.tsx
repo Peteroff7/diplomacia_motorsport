@@ -57,7 +57,11 @@ export default async function TeamsPage() {
   let reasonIfBlocked = "";
   const isResubmission = myTeamRequest?.status === "REJECTED";
 
-  if (myTeamRequest && myTeamRequest.status !== "REJECTED") {
+  if (!activeUser) {
+    canCreate = false;
+    reasonIfBlocked =
+      "Você precisa estar logado na sua conta para solicitar a criação de uma escuderia. Clique em 'Entrar / Cadastrar' no topo da página.";
+  } else if (myTeamRequest && myTeamRequest.status !== "REJECTED") {
     canCreate = false;
     reasonIfBlocked = `Você (${activeUser?.name}) já possui a escuderia '${myTeamRequest.name}' com estado '${
       myTeamRequest.status === "APPROVED"
@@ -294,7 +298,7 @@ export default async function TeamsPage() {
                             {drv.attributes?.overall ?? 60}
                           </span>
                         </Link>
-                      ) : (
+                      ) : activeUser?.id === team.ownerId ? (
                         <Link
                           key={slotIdx}
                           href="/garage"
@@ -302,6 +306,13 @@ export default async function TeamsPage() {
                         >
                           + Vaga Titular #{slotIdx + 1} (Contratar)
                         </Link>
+                      ) : (
+                        <div
+                          key={slotIdx}
+                          className="flex items-center justify-center rounded-xl border border-dashed border-slate-800 bg-[#0B0E17]/30 px-3 py-2 text-xs text-slate-500"
+                        >
+                          Vaga Titular #{slotIdx + 1} em Aberto
+                        </div>
                       );
                     })}
                   </div>

@@ -1,6 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { getActiveUser, SESSION_COOKIE_NAME } from "@/lib/session";
+import {
+  createUserSessionToken,
+  getActiveUser,
+  SESSION_COOKIE_NAME,
+} from "@/lib/session";
 import { serverEnv } from "@/config/env";
 import {
   calculateDriverOverall,
@@ -201,7 +205,9 @@ export async function POST(req: NextRequest) {
     });
 
     const res = NextResponse.json({ success: true, driver: created });
-    res.cookies.set(SESSION_COOKIE_NAME, user.id, {
+    res.cookies.set(SESSION_COOKIE_NAME, createUserSessionToken(user.id), {
+      httpOnly: true,
+      sameSite: "lax",
       path: "/",
       maxAge: 60 * 60 * 24 * 30,
     });

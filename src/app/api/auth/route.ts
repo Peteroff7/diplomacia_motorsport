@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import {
   ADMIN_SESSION_COOKIE_NAME,
+  createUserSessionToken,
   getActiveUser,
   getExpectedAdminSessionToken,
   isAdminAuthenticated,
@@ -14,7 +15,16 @@ export async function GET() {
   const adminAuthed = isAdminAuthenticated();
 
   return NextResponse.json({
-    activeUser,
+    activeUser: activeUser
+      ? {
+          id: activeUser.id,
+          name: activeUser.name,
+          email: activeUser.email,
+          role: activeUser.role,
+          ownedTeam: activeUser.ownedTeam,
+          driver: activeUser.driver,
+        }
+      : null,
     isAdminAuthenticated: adminAuthed,
   });
 }
@@ -108,15 +118,20 @@ export async function POST(req: NextRequest) {
         );
       }
 
-      if (user.passwordHash && user.passwordHash !== password) {
+      if (!user.passwordHash || user.passwordHash !== password) {
         return NextResponse.json(
           { error: "Senha incorreta." },
           { status: 401 }
         );
       }
 
-      const res = NextResponse.json({ success: true, user });
-      res.cookies.set(SESSION_COOKIE_NAME, user.id, {
+      const res = NextResponse.json({
+        success: true,
+        user: { id: user.id, name: user.name, email: user.email, role: user.role },
+      });
+      res.cookies.set(SESSION_COOKIE_NAME, createUserSessionToken(user.id), {
+        httpOnly: true,
+        sameSite: "lax",
         path: "/",
         maxAge: 60 * 60 * 24 * 30,
       });
@@ -167,8 +182,18 @@ export async function POST(req: NextRequest) {
         },
       });
 
-      const res = NextResponse.json({ success: true, user: newUser });
-      res.cookies.set(SESSION_COOKIE_NAME, newUser.id, {
+      const res = NextResponse.json({
+        success: true,
+        user: {
+          id: newUser.id,
+          name: newUser.name,
+          email: newUser.email,
+          role: newUser.role,
+        },
+      });
+      res.cookies.set(SESSION_COOKIE_NAME, createUserSessionToken(newUser.id), {
+        httpOnly: true,
+        sameSite: "lax",
         path: "/",
         maxAge: 60 * 60 * 24 * 30,
       });

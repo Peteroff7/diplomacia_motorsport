@@ -28,6 +28,39 @@ export function getExpectedAdminSessionToken(): string {
   return computeAdminToken();
 }
 
+function computeUserSignature(userId: string): string {
+  const raw = `user_sess::${userId}::${serverEnv.adminSessionSecret}`;
+  let h1 = 0xdeadbeef ^ raw.length;
+  let h2 = 0x41c6ce57 ^ raw.length;
+  for (let i = 0; i < raw.length; i++) {
+    const ch = raw.charCodeAt(i);
+    h1 = Math.imul(h1 ^ ch, 2654435761);
+    h2 = Math.imul(h2 ^ ch, 1597334677);
+  }
+  h1 =
+    Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^
+    Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+  h2 =
+    Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^
+    Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+  return `${(h1 >>> 0).toString(16)}_${(h2 >>> 0).toString(16)}`;
+}
+
+export function createUserSessionToken(userId: string): string {
+  return `${userId}.${computeUserSignature(userId)}`;
+}
+
+export function verifyUserSessionToken(token: string | undefined): string | null {
+  if (!token || !token.includes(".")) return null;
+  const lastDot = token.lastIndexOf(".");
+  const userId = token.slice(0, lastDot);
+  const sig = token.slice(lastDot + 1);
+  if (!userId || !sig) return null;
+  const expectedSig = computeUserSignature(userId);
+  if (sig !== expectedSig) return null;
+  return userId;
+}
+
 export function isAdminAuthenticated(): boolean {
   const cookieStore = cookies();
   const token = cookieStore.get(ADMIN_SESSION_COOKIE_NAME)?.value;
@@ -50,7 +83,8 @@ export async function getAdminUser() {
 
 export async function getActiveUser() {
   const cookieStore = cookies();
-  const activeId = cookieStore.get(SESSION_COOKIE_NAME)?.value;
+  const rawToken = cookieStore.get(SESSION_COOKIE_NAME)?.value;
+  const activeId = verifyUserSessionToken(rawToken);
 
   if (activeId) {
     const user = await prisma.user.findUnique({

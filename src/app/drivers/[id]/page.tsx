@@ -2,6 +2,7 @@ import React from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
+import { getActiveUser } from "@/lib/session";
 import { DriverRadarChart } from "@/components/DriverRadarChart";
 import { getXpForNextLevel } from "@/engine/progression";
 import { formatTotalRaceTime } from "@/engine/simulator";
@@ -21,6 +22,7 @@ export default async function DriverDetailPage({
 }: {
   params: { id: string };
 }) {
+  const activeUser = await getActiveUser();
   const driver = await prisma.driver.findUnique({
     where: { id: params.id },
     include: {
@@ -191,13 +193,15 @@ export default async function DriverDetailPage({
             <h2 className="font-display text-base font-bold uppercase text-white">
               Atributos Individuais Persistentes (0 a 100)
             </h2>
-            <Link
-              href="/career"
-              className="inline-flex items-center gap-1 rounded-lg bg-motorsport-red/15 border border-motorsport-red/40 px-3 py-1 text-xs font-bold text-red-300 hover:bg-motorsport-red/25"
-            >
-              <TrendingUp className="h-3.5 w-3.5" />
-              <span>Distribuir Pontos ({driver.availablePoints} disp.)</span>
-            </Link>
+            {activeUser?.id === driver.userId && (
+              <Link
+                href="/career"
+                className="inline-flex items-center gap-1 rounded-lg bg-motorsport-red/15 border border-motorsport-red/40 px-3 py-1 text-xs font-bold text-red-300 hover:bg-motorsport-red/25"
+              >
+                <TrendingUp className="h-3.5 w-3.5" />
+                <span>Distribuir Pontos ({driver.availablePoints} disp.)</span>
+              </Link>
+            )}
           </div>
 
           <div className="space-y-3.5">

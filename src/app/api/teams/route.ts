@@ -10,7 +10,12 @@ export async function GET() {
 
   const allTeams = await prisma.team.findMany({
     include: {
-      owner: true,
+      owner: {
+        select: {
+          id: true,
+          name: true,
+        },
+      },
       drivers: {
         include: { attributes: true },
         orderBy: { number: "asc" },

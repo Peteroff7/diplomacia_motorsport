@@ -4,7 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { getActiveUser } from "@/lib/session";
 import { CareerClient } from "@/components/CareerClient";
 import { DynamicSection } from "@/components/DynamicSection";
-import { Users } from "lucide-react";
+import { Users, Lock } from "lucide-react";
 
 export const dynamic = "force-dynamic";
 
@@ -14,24 +14,45 @@ export default async function CareerPage() {
     where: { status: "ACTIVE" },
   });
 
-  let targetDriverId = activeUser?.driver?.id || null;
-  if (!targetDriverId) {
-    const firstDriver = await prisma.driver.findFirst({
-      orderBy: { careerPoints: "desc" },
-    });
-    targetDriverId = firstDriver?.id || null;
+  if (!activeUser) {
+    return (
+      <div className="rounded-2xl border border-motorsport-border bg-motorsport-surface p-10 text-center">
+        <Lock className="mx-auto mb-3 h-10 w-10 text-motorsport-red" />
+        <h2 className="font-display text-lg font-bold uppercase text-white">
+          Acesso Restrito — Faça Login para Acessar sua Carreira
+        </h2>
+        <p className="mx-auto mt-2 max-w-lg text-xs text-slate-400">
+          O painel de evolução e distribuição de atributos da Carreira é
+          exclusivo para pilotos autenticados. Clique em{" "}
+          <strong className="text-white">&ldquo;Entrar / Cadastrar&rdquo;</strong>{" "}
+          no topo da página para entrar na sua conta.
+        </p>
+        <Link
+          href="/drivers"
+          className="mt-5 inline-block rounded-xl border border-motorsport-border bg-[#08090E] px-5 py-2.5 text-xs font-bold uppercase text-slate-200 hover:border-slate-500"
+        >
+          Ver Grid Público de Pilotos
+        </Link>
+      </div>
+    );
   }
+
+  const targetDriverId = activeUser.driver?.id || null;
 
   if (!targetDriverId) {
     return (
       <div className="rounded-2xl border border-motorsport-border bg-motorsport-surface p-10 text-center">
         <Users className="mx-auto mb-3 h-10 w-10 text-motorsport-red" />
         <h2 className="font-display text-lg font-bold uppercase text-white">
-          Nenhum Perfil de Piloto Encontrado
+          Você Ainda Não Possui um Perfil de Piloto
         </h2>
+        <p className="mx-auto mt-2 max-w-lg text-xs text-slate-400">
+          Olá, <strong className="text-white">{activeUser.name}</strong>! Emita
+          sua Superlicença na aba Pilotos para iniciar sua carreira no grid.
+        </p>
         <Link
           href="/drivers"
-          className="mt-4 inline-block rounded-xl bg-motorsport-red px-5 py-2.5 text-xs font-bold uppercase text-white"
+          className="mt-4 inline-block rounded-xl bg-motorsport-red px-5 py-2.5 text-xs font-bold uppercase text-white hover:bg-red-700"
         >
           Inscrever-se como Piloto
         </Link>

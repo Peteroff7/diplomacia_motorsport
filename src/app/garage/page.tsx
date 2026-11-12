@@ -4,7 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { getActiveUser } from "@/lib/session";
 import { GarageClient } from "@/components/GarageClient";
 import { DynamicSection } from "@/components/DynamicSection";
-import { Shield, Clock } from "lucide-react";
+import { Shield, Clock, Lock } from "lucide-react";
 
 export const dynamic = "force-dynamic";
 
@@ -14,8 +14,55 @@ export default async function GaragePage() {
     where: { status: "ACTIVE" },
   });
 
-  // Se o jogador tem uma solicitação de escuderia que ainda não foi aprovada
-  if (activeUser?.ownedTeam && activeUser.ownedTeam.status !== "APPROVED") {
+  // 1. Exigir login autenticado para acessar a Garagem
+  if (!activeUser) {
+    return (
+      <div className="rounded-2xl border border-motorsport-border bg-motorsport-surface p-10 text-center">
+        <Lock className="mx-auto mb-3 h-10 w-10 text-motorsport-red" />
+        <h2 className="font-display text-lg font-bold uppercase text-white">
+          Acesso Restrito — Faça Login para Acessar sua Garagem
+        </h2>
+        <p className="mx-auto mt-2 max-w-lg text-xs text-slate-400">
+          A Garagem é exclusiva para proprietários de escuderias autenticados.
+          Clique no botão{" "}
+          <strong className="text-white">&ldquo;Entrar / Cadastrar&rdquo;</strong>{" "}
+          no topo da página para entrar com seu login e senha.
+        </p>
+        <Link
+          href="/teams"
+          className="mt-5 inline-block rounded-xl border border-motorsport-border bg-[#08090E] px-5 py-2.5 text-xs font-bold uppercase text-slate-200 hover:border-slate-500"
+        >
+          Ver Diretório Público de Escuderias
+        </Link>
+      </div>
+    );
+  }
+
+  // 2. Exigir que o jogador logado seja proprietário de uma escuderia
+  if (!activeUser.ownedTeam) {
+    return (
+      <div className="rounded-2xl border border-motorsport-border bg-motorsport-surface p-10 text-center">
+        <Shield className="mx-auto mb-3 h-10 w-10 text-motorsport-red" />
+        <h2 className="font-display text-lg font-bold uppercase text-white">
+          Você Ainda Não Possui uma Escuderia
+        </h2>
+        <p className="mx-auto mt-2 max-w-lg text-xs text-slate-400">
+          Olá, <strong className="text-white">{activeUser.name}</strong>! Apenas
+          o proprietário de uma escuderia homologada pode acessar o painel da
+          Garagem para contratar pilotos e desenvolver o carro.
+        </p>
+        <Link
+          href="/teams"
+          className="mt-5 inline-block rounded-xl bg-motorsport-red px-5 py-2.5 text-xs font-bold uppercase text-white hover:bg-red-700"
+        >
+          Solicitar Criação de Escuderia
+        </Link>
+      </div>
+    );
+  }
+
+  // 3. Se o jogador tem uma solicitação de escuderia que ainda não foi aprovada
+  if (activeUser.ownedTeam.status !== "APPROVED") {
     const st = activeUser.ownedTeam.status;
     return (
       <div className="rounded-2xl border border-motorsport-border bg-motorsport-surface p-10 text-center">
@@ -46,36 +93,7 @@ export default async function GaragePage() {
     );
   }
 
-  let targetTeamId =
-    activeUser?.ownedTeam?.id || activeUser?.driver?.teamId || null;
-
-  if (!targetTeamId) {
-    const firstTeam = await prisma.team.findFirst({
-      where: { status: "APPROVED" },
-    });
-    targetTeamId = firstTeam?.id || null;
-  }
-
-  if (!targetTeamId) {
-    return (
-      <div className="rounded-2xl border border-motorsport-border bg-motorsport-surface p-10 text-center">
-        <Shield className="mx-auto mb-3 h-10 w-10 text-motorsport-red" />
-        <h2 className="font-display text-lg font-bold uppercase text-white">
-          Nenhuma Escuderia Aprovada no Momento
-        </h2>
-        <p className="mt-1 text-xs text-slate-400">
-          Solicite a criação da sua escuderia na aba Escuderias e aguarde a
-          aprovação e confirmação do pagamento pela administração.
-        </p>
-        <Link
-          href="/teams"
-          className="mt-4 inline-block rounded-xl bg-motorsport-red px-5 py-2.5 text-xs font-bold uppercase text-white"
-        >
-          Ir para Escuderias
-        </Link>
-      </div>
-    );
-  }
+  const targetTeamId = activeUser.ownedTeam.id;
 
   const team = await prisma.team.findUnique({
     where: { id: targetTeamId },

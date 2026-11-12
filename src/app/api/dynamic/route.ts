@@ -108,8 +108,14 @@ export async function GET(req: NextRequest) {
 
     if (section === "career") {
       const user = await getActiveUser();
-      const driverId =
-        req.nextUrl.searchParams.get("driverId") || user?.driver?.id;
+      if (!user) {
+        return NextResponse.json(
+          { error: "Não autenticado." },
+          { status: 401 }
+        );
+      }
+
+      const driverId = user.driver?.id;
       const driver = driverId
         ? await prisma.driver.findUnique({
             where: { id: driverId },
@@ -160,12 +166,16 @@ export async function GET(req: NextRequest) {
 
     if (section === "garage") {
       const user = await getActiveUser();
-      const teamId =
-        req.nextUrl.searchParams.get("teamId") ||
-        user?.ownedTeam?.id ||
-        user?.driver?.teamId;
+      if (!user) {
+        return NextResponse.json(
+          { error: "Não autenticado." },
+          { status: 401 }
+        );
+      }
 
-      if (!teamId) {
+      const teamId = user.ownedTeam?.id;
+
+      if (!teamId || user.ownedTeam?.status !== "APPROVED") {
         return NextResponse.json({
           section: "garage",
           serverUpdatedAt,

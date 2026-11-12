@@ -2,6 +2,7 @@ import React from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
+import { getActiveUser } from "@/lib/session";
 import { formatTotalRaceTime } from "@/engine/simulator";
 import {
   Shield,
@@ -20,6 +21,7 @@ export default async function TeamDetailPage({
 }: {
   params: { id: string };
 }) {
+  const activeUser = await getActiveUser();
   const team = await prisma.team.findUnique({
     where: { id: params.id },
     include: {
@@ -143,12 +145,14 @@ export default async function TeamDetailPage({
                 Dupla de Pilotos Titulares
               </h2>
             </div>
-            <Link
-              href="/garage"
-              className="text-xs font-bold text-red-400 hover:underline"
-            >
-              Gerenciar na Garagem →
-            </Link>
+            {activeUser?.id === team.ownerId && (
+              <Link
+                href="/garage"
+                className="text-xs font-bold text-red-400 hover:underline"
+              >
+                Gerenciar na Garagem →
+              </Link>
+            )}
           </div>
 
           <div className="space-y-3">
