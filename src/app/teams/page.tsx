@@ -7,6 +7,7 @@ import { DynamicSection } from "@/components/DynamicSection";
 import { SponsorBannerDisplay } from "@/components/SponsorBannerDisplay";
 import { F1CarVisualizer } from "@/components/F1CarVisualizer";
 import { TeamCarCustomizerModal } from "@/components/TeamCarCustomizerModal";
+import { RequestJoinTeamButton } from "@/components/RequestJoinTeamButton";
 import { parseCarVisualConfig } from "@/lib/car-visuals";
 import { getSponsors } from "@/lib/sponsors";
 import {
@@ -435,6 +436,18 @@ export default async function TeamsPage() {
                     {standing?.podiums ?? 0}
                   </span>
                   <div className="flex flex-wrap items-center gap-2">
+                    <RequestJoinTeamButton
+                      teamId={team.id}
+                      teamName={team.name}
+                      hasOpenSeat={titularCount < 2}
+                      isAlreadyMember={Boolean(
+                        activeUser?.driver &&
+                          team.drivers.some(
+                            (d) => d.id === activeUser.driver?.id
+                          )
+                      )}
+                      hasDriverProfile={Boolean(activeUser?.driver)}
+                    />
                     {isOwner && (
                       <TeamCarCustomizerModal
                         teamId={team.id}

@@ -1,0 +1,114 @@
+import { prisma } from "./prisma";
+
+export type NotificationType =
+  | "TEAM_INVITE" // Escuderia convidando piloto
+  | "TEAM_INVITE_ACCEPTED" // Piloto aceitou o convite (notifica dono)
+  | "TEAM_INVITE_REJECTED" // Piloto recusou o convite (notifica dono)
+  | "TEAM_JOIN_REQUEST" // Piloto solicitando vaga titular na escuderia (notifica dono)
+  | "TEAM_JOIN_ACCEPTED" // Dono aceitou a entrada do piloto (notifica piloto)
+  | "TEAM_JOIN_REJECTED" // Dono rejeitou a entrada do piloto (notifica piloto)
+  | "DRIVER_LEFT_TEAM" // Piloto saiu da escuderia (notifica dono)
+  | "DRIVER_RELEASED" // Dono liberou piloto da escuderia (notifica piloto)
+  | "RACE_EVENT" // Notificação geral de treinos / corridas / classificação
+  | "SYSTEM"; // Mensagem do sistema / FIA
+
+export interface NotificationItem {
+  id: string;
+  type: NotificationType;
+  title: string;
+  message: string;
+  read: boolean;
+  createdAt: string;
+  // Campos de contexto / destino
+  targetUserId?: string; // se direcionado a um usuário específico (piloto ou dono)
+  targetTeamId?: string; // se direcionado à escuderia
+  isGlobal?: boolean; // se for geral para todos (treinos, corridas, afins)
+  // Metadados para ações interativas (ex: aceitar/recusar convite ou solicitação)
+  actionable?: boolean;
+  actionStatus?: "PENDING" | "ACCEPTED" | "REJECTED";
+  invitationData?: {
+    teamId: string;
+    teamName: string;
+    teamColor: string;
+    driverId: string;
+    driverName: string;
+    driverNumber: number;
+    ownerUserId: string;
+    driverUserId: string;
+  };
+}
+
+export const NOTIFICATIONS_CONFIG_RECORD_ID = "system-notifications-data";
+
+export async function getNotificationsStore(): Promise<NotificationItem[]> {
+  try {
+    const record = await prisma.auditLog.findUnique({
+      where: { id: NOTIFICATIONS_CONFIG_RECORD_ID },
+    });
+    if (!record || !record.newState) {
+      return [];
+    }
+    const parsed = JSON.parse(record.newState);
+    if (!Array.isArray(parsed)) return [];
+    return parsed as NotificationItem[];
+  } catch {
+    return [];
+  }
+}
+
+export async function saveNotificationsStore(
+  items: NotificationItem[]
+): Promise<void> {
+  // Limita o histórico aos últimos 200 itens para performance máxima
+  const trimmed = items.slice(0, 200);
+  const payload = JSON.stringify(trimmed);
+  await prisma.auditLog.upsert({
+    where: { id: NOTIFICATIONS_CONFIG_RECORD_ID },
+    update: {
+      newState: payload,
+      summary: `Central de notificações atualizada (${trimmed.length} itens).`,
+    },
+    create: {
+      id: NOTIFICATIONS_CONFIG_RECORD_ID,
+      adminId: "system",
+      actionType: "NOTIFICATIONS_CONFIG",
+      targetEntity: "Notification",
+      targetId: "global",
+      summary: `Central de notificações inicializada (${trimmed.length} itens).`,
+      previousState: "[]",
+      newState: payload,
+      reason: "Armazenamento unificado de notificações e convites.",
+    },
+  });
+}
+
+export async function createNotification(
+  notif: Omit<NotificationItem, "id" | "createdAt" | "read">
+): Promise<NotificationItem> {
+  const store = await getNotificationsStore();
+  const newItem: NotificationItem = {
+    ...notif,
+    id: `notif-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
+    read: false,
+    createdAt: new Date().toISOString(),
+  };
+  const updated = [newItem, ...store];
+  await saveNotificationsStore(updated);
+  return newItem;
+}
+
+export async function getUserNotifications(
+  userId?: string | null,
+  teamId?: string | null
+): Promise<NotificationItem[]> {
+  const store = await getNotificationsStore();
+  return store.filter((item) => {
+    // Notificações globais chegam para todos
+    if (item.isGlobal) return true;
+    // Notificação direta para o usuário
+    if (userId && item.targetUserId === userId) return true;
+    // Notificação direta para a escuderia que o usuário gerencia
+    if (teamId && item.targetTeamId === teamId) return true;
+    return false;
+  });
+}

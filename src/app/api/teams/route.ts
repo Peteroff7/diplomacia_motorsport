@@ -6,6 +6,7 @@ import {
   parseCarVisualConfig,
   serializeCarVisualConfig,
 } from "@/lib/car-visuals";
+import { createNotification } from "@/lib/notifications";
 
 export async function GET() {
   const activeUser = await getActiveUser();
@@ -243,6 +244,60 @@ export async function PATCH(req: NextRequest) {
       );
     }
 
+    // 1. Ação especial: Piloto solicitando sair da escuderia (LEAVE_TEAM)
+    if (action === "LEAVE_TEAM") {
+      if (!user?.driver) {
+        return NextResponse.json(
+          { error: "Apenas pilotos cadastrados podem sair de uma escuderia." },
+          { status: 400 }
+        );
+      }
+
+      const driver = await prisma.driver.findUnique({
+        where: { id: user.driver.id },
+      });
+
+      if (!driver || driver.teamId !== team.id) {
+        return NextResponse.json(
+          { error: "Você não é piloto desta escuderia." },
+          { status: 400 }
+        );
+      }
+
+      // Regra solicitada: "Eles terão a opção de sair da escuderia se não forem donos dela."
+      if (team.ownerId === user.id) {
+        return NextResponse.json(
+          {
+            error:
+              "O proprietário da escuderia não pode desvincular seu piloto enquanto for o dono da equipe.",
+          },
+          { status: 400 }
+        );
+      }
+
+      await prisma.driver.update({
+        where: { id: driver.id },
+        data: {
+          teamId: null,
+          isTitular: false,
+        },
+      });
+
+      // Notifica o dono da equipe
+      await createNotification({
+        type: "DRIVER_LEFT_TEAM",
+        title: `Piloto Saiu da Escuderia: #${driver.number} ${driver.name}`,
+        message: `O piloto #${driver.number} ${driver.name} (${driver.code}) rescindiu contrato e deixou a vaga titular da ${team.name}. O cockpit agora está aberto para nova contratação.`,
+        targetUserId: team.ownerId,
+        targetTeamId: team.id,
+      });
+
+      return NextResponse.json({
+        success: true,
+        message: `Você rescindiu o contrato com a escuderia ${team.name} e agora é um agente livre.`,
+      });
+    }
+
     if (team.ownerId !== user?.id && !isAdmin) {
       return NextResponse.json(
         {
@@ -388,6 +443,10 @@ export async function PATCH(req: NextRequest) {
     }
 
     if (action === "RELEASE_DRIVER") {
+      const driver = await prisma.driver.findUnique({
+        where: { id: driverId },
+      });
+
       await prisma.driver.update({
         where: { id: driverId },
         data: {
@@ -395,6 +454,16 @@ export async function PATCH(req: NextRequest) {
           isTitular: false,
         },
       });
+
+      if (driver?.userId) {
+        await createNotification({
+          type: "DRIVER_RELEASED",
+          title: `Contrato Rescindido: ${team.name}`,
+          message: `A escuderia ${team.name} rescindiu o contrato titular. Seu piloto agora está como agente livre no grid.`,
+          targetUserId: driver.userId,
+        });
+      }
+
       return NextResponse.json({ success: true });
     }
 

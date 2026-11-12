@@ -4,6 +4,7 @@ import React, { useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { invalidatePersistentCache } from "@/lib/persistent-cache";
+import { NotificationBell } from "@/components/NotificationBell";
 import {
   Flag,
   Trophy,
@@ -161,6 +162,11 @@ export function Navbar({
 
           {/* Área de Autenticação / Perfil do Jogador */}
           <div className="relative flex shrink-0 items-center gap-1.5 sm:gap-2">
+            <NotificationBell
+              currentUserId={activeUser?.id}
+              currentUserTeamId={activeUser?.ownedTeam?.id}
+            />
+
             {isAdminAuthenticated && (
               <Link
                 href="/admin"

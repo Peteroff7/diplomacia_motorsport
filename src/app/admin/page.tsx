@@ -43,7 +43,11 @@ export default async function AdminPage() {
         orderBy: { name: "asc" },
       }),
       prisma.auditLog.findMany({
-        where: { id: { not: SPONSORS_CONFIG_RECORD_ID } },
+        where: {
+          id: {
+            notIn: [SPONSORS_CONFIG_RECORD_ID, "system-notifications-data"],
+          },
+        },
         include: { admin: true },
         orderBy: { createdAt: "desc" },
         take: 40,

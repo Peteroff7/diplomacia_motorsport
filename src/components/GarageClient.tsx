@@ -106,13 +106,32 @@ export function GarageClient({
   }
 
   async function handleDriverContract(
-    action: "HIRE_DRIVER" | "RELEASE_DRIVER",
+    action: "HIRE_DRIVER" | "RELEASE_DRIVER" | "INVITE_DRIVER",
     driverId: string
   ) {
     setError("");
     setSuccessMsg("");
     setLoadingAttr(driverId);
     try {
+      if (action === "INVITE_DRIVER") {
+        const res = await fetch("/api/notifications", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            action: "SEND_TEAM_INVITE",
+            teamId: team.id,
+            driverId,
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          setError(data.error || "Erro ao convidar piloto.");
+        } else {
+          setSuccessMsg(data.message || "Convite enviado com sucesso!");
+        }
+        return;
+      }
+
       const res = await fetch("/api/teams", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
@@ -416,16 +435,29 @@ export function GarageClient({
                         OVR {fd.overall} • Nível {fd.level}
                       </span>
                     </div>
-                    <button
-                      onClick={() =>
-                        handleDriverContract("HIRE_DRIVER", fd.id)
-                      }
-                      disabled={loadingAttr === fd.id}
-                      className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-3 py-1.5 font-bold text-white hover:bg-emerald-500"
-                    >
-                      <UserPlus className="h-3.5 w-3.5" />
-                      <span>Contratar</span>
-                    </button>
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        onClick={() =>
+                          handleDriverContract("INVITE_DRIVER", fd.id)
+                        }
+                        disabled={loadingAttr === fd.id}
+                        className="inline-flex items-center gap-1 rounded-lg border border-amber-500/40 bg-amber-500/15 px-2.5 py-1.5 font-bold text-amber-300 hover:bg-amber-500/25"
+                        title="Enviar convite formal com notificação para o piloto aceitar"
+                      >
+                        <UserPlus className="h-3.5 w-3.5" />
+                        <span>Convidar</span>
+                      </button>
+                      <button
+                        onClick={() =>
+                          handleDriverContract("HIRE_DRIVER", fd.id)
+                        }
+                        disabled={loadingAttr === fd.id}
+                        className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1.5 font-bold text-white hover:bg-emerald-500"
+                        title="Contratar diretamente para o cockpit"
+                      >
+                        <span>Vincular</span>
+                      </button>
+                    </div>
                   </div>
                 ))}
               </div>

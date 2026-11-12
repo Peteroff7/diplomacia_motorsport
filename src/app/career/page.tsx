@@ -93,8 +93,12 @@ export default async function CareerPage() {
           xp: driver.xp,
           availablePoints: driver.availablePoints,
           seasonPointsSpent: driver.seasonPointsSpent,
+          teamId: driver.teamId,
           teamName: driver.team?.name || "Agente Livre",
           teamColor: driver.team?.primaryColor || "#E10600",
+          isOwnerOfTeam: Boolean(
+            driver.team && driver.team.ownerId === activeUser.id
+          ),
           careerWins: driver.careerWins,
           careerPodiums: driver.careerPodiums,
           careerPoles: driver.careerPoles,

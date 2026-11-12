@@ -13,6 +13,8 @@ import {
   Award,
   History,
   CheckCircle2,
+  LogOut,
+  Shield,
 } from "lucide-react";
 
 interface CareerClientProps {
@@ -26,8 +28,10 @@ interface CareerClientProps {
     xp: number;
     availablePoints: number;
     seasonPointsSpent: number;
+    teamId?: string | null;
     teamName: string;
     teamColor: string;
+    isOwnerOfTeam?: boolean;
     careerWins: number;
     careerPodiums: number;
     careerPoles: number;
@@ -96,6 +100,42 @@ export function CareerClient({
     }
   }
 
+  async function handleLeaveTeam() {
+    if (!driver.teamId) return;
+    if (
+      !window.confirm(
+        `Tem certeza que deseja rescindir seu contrato e sair da escuderia '${driver.teamName}'? Você passará a ser um Agente Livre e poderá receber convites ou solicitar vaga em outras equipes.`
+      )
+    ) {
+      return;
+    }
+
+    setError("");
+    setSuccess("");
+    setLoadingKey("LEAVE_TEAM");
+    try {
+      const res = await fetch("/api/teams", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "LEAVE_TEAM",
+          teamId: driver.teamId,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setError(data.error || "Erro ao sair da escuderia.");
+      } else {
+        setSuccess(
+          data.message || "Você rescindiu o contrato com sucesso e agora é um agente livre."
+        );
+        router.refresh();
+      }
+    } finally {
+      setLoadingKey(null);
+    }
+  }
+
   const attrList = [
     {
       key: "speed",
@@ -151,10 +191,28 @@ export function CareerClient({
             <h1 className="font-display text-2xl font-black uppercase text-white">
               #{driver.number} {driver.name} ({driver.code}) — {driver.teamName}
             </h1>
-            <p className="mt-1 text-xs text-slate-400">
-              Seus atributos são permanentes e acompanham sua carreira mesmo em
-              futuras transferências de escuderia.
-            </p>
+            <div className="mt-1 flex flex-wrap items-center gap-3">
+              <p className="text-xs text-slate-400">
+                Seus atributos são permanentes e acompanham sua carreira mesmo em
+                futuras transferências de escuderia.
+              </p>
+              {driver.teamId && !driver.isOwnerOfTeam && (
+                <button
+                  type="button"
+                  onClick={handleLeaveTeam}
+                  disabled={loadingKey === "LEAVE_TEAM"}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-red-500/40 bg-red-500/10 px-2.5 py-1 text-[11px] font-bold uppercase text-red-300 hover:bg-red-500/20 disabled:opacity-50"
+                  title="Rescindir contrato e se tornar Agente Livre"
+                >
+                  <LogOut className="h-3.5 w-3.5" />
+                  <span>
+                    {loadingKey === "LEAVE_TEAM"
+                      ? "Rescindindo..."
+                      : "Sair da Escuderia"}
+                  </span>
+                </button>
+              )}
+            </div>
           </div>
 
           <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:gap-3">

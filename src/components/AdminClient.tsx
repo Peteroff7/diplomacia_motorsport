@@ -29,6 +29,8 @@ import {
   Image as ImageIcon,
   Save,
   X,
+  Bell,
+  Send,
 } from "lucide-react";
 
 interface AdminTeamRequestRow {
@@ -189,6 +191,11 @@ export function AdminClient({
   const [sponsorImageUrl, setSponsorImageUrl] = useState("");
   const [sponsorTagline, setSponsorTagline] = useState("");
   const [sponsorTargetUrl, setSponsorTargetUrl] = useState("");
+
+  // Estado para Comunicado Geral (Notificação de Pista / Treino / Corrida)
+  const [broadcastTitle, setBroadcastTitle] = useState("");
+  const [broadcastMessage, setBroadcastMessage] = useState("");
+  const [broadcastSending, setBroadcastSending] = useState(false);
 
   async function callAdminApi(payload: Record<string, unknown>, okMsg: string) {
     setError("");
@@ -1672,6 +1679,95 @@ export function AdminClient({
             )}
           </div>
         </div>
+      </section>
+
+      {/* Central de Comunicados Gerais e Notificações de Pista (Treinos, Corridas e Avisos) */}
+      <section className="rounded-2xl border border-motorsport-border bg-motorsport-surface p-6">
+        <div className="mb-4 flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <Bell className="h-5 w-5 text-amber-400" />
+            <h2 className="font-display text-base font-bold uppercase text-white">
+              Transmissão de Notificações Gerais de Pista (FIA Broadcast)
+            </h2>
+          </div>
+          <span className="rounded bg-amber-500/20 px-2 py-0.5 text-[10px] font-bold uppercase text-amber-300">
+            Geral p/ Todos os Jogadores
+          </span>
+        </div>
+
+        <p className="mb-4 text-xs text-slate-300">
+          Envie comunicados oficiais sobre horários de treinos livres, sessões de classificação, abertura do grid ou início iminente de corridas. A notificação aparecerá no sino de alertas de todos os usuários logados.
+        </p>
+
+        <form
+          onSubmit={async (e) => {
+            e.preventDefault();
+            if (!broadcastTitle || !broadcastMessage) return;
+            setBroadcastSending(true);
+            try {
+              const res = await fetch("/api/notifications", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                  action: "BROADCAST_GENERAL",
+                  title: broadcastTitle,
+                  message: broadcastMessage,
+                }),
+              });
+              if (res.ok) {
+                setSuccess("Comunicado oficial de pista transmitido a todos os pilotos e escuderias!");
+                setBroadcastTitle("");
+                setBroadcastMessage("");
+                await invalidatePersistentCache();
+                router.refresh();
+              } else {
+                setError("Falha ao disparar comunicado.");
+              }
+            } finally {
+              setBroadcastSending(false);
+            }
+          }}
+          className="grid gap-4 rounded-xl border border-motorsport-border bg-[#0B0E17] p-4 sm:grid-cols-12 text-xs"
+        >
+          <div className="sm:col-span-4">
+            <label className="mb-1 block font-semibold uppercase text-slate-300">
+              Título do Comunicado
+            </label>
+            <input
+              type="text"
+              required
+              value={broadcastTitle}
+              onChange={(e) => setBroadcastTitle(e.target.value)}
+              placeholder="Ex: Treino Livre #1 Aberto / Corrida às 20h"
+              className="w-full rounded-lg border border-motorsport-border bg-[#08090E] px-3 py-2 text-white focus:border-amber-400 focus:outline-none"
+            />
+          </div>
+
+          <div className="sm:col-span-6">
+            <label className="mb-1 block font-semibold uppercase text-slate-300">
+              Mensagem Oficial de Pista
+            </label>
+            <input
+              type="text"
+              required
+              value={broadcastMessage}
+              onChange={(e) => setBroadcastMessage(e.target.value)}
+              placeholder="Ex: Pista liberada em Interlagos para voltas de reconhecimento e estratégia de pneus."
+              className="w-full rounded-lg border border-motorsport-border bg-[#08090E] px-3 py-2 text-white focus:border-amber-400 focus:outline-none"
+            />
+          </div>
+
+          <div className="sm:col-span-2 flex items-end">
+            <button
+              type="submit"
+              disabled={broadcastSending}
+              className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg bg-amber-500 px-4 py-2 text-xs font-bold uppercase text-black hover:bg-amber-400 disabled:opacity-50"
+            >
+              <Send className="h-3.5 w-3.5" />
+              <span>{broadcastSending ? "Enviando..." : "Transmitir"}</span>
+            </button>
+          </div>
+        </form>
       </section>
 
       {/* 4. Log Imutável de Auditoria Administrativa */}
