@@ -5,6 +5,8 @@ import { prisma } from "@/lib/prisma";
 import { isAdminAuthenticated } from "@/lib/session";
 import { RaceBroadcastPlayer } from "@/components/RaceBroadcastPlayer";
 import { DynamicSection } from "@/components/DynamicSection";
+import { SponsorBannerDisplay } from "@/components/SponsorBannerDisplay";
+import { getSponsors } from "@/lib/sponsors";
 import { LapSnapshot, QualifyingEntry } from "@/engine/types";
 import { ArrowLeft, MapPin, Calendar } from "lucide-react";
 
@@ -16,23 +18,26 @@ export default async function RaceDetailPage({
   params: { id: string };
 }) {
   const isAdmin = isAdminAuthenticated();
-  const race = await prisma.race.findUnique({
-    where: { id: params.id },
-    include: {
-      circuit: true,
-      season: true,
-      results: {
-        include: {
-          driver: true,
-          team: true,
+  const [race, sponsors] = await Promise.all([
+    prisma.race.findUnique({
+      where: { id: params.id },
+      include: {
+        circuit: true,
+        season: true,
+        results: {
+          include: {
+            driver: true,
+            team: true,
+          },
+          orderBy: { finishPosition: "asc" },
         },
-        orderBy: { finishPosition: "asc" },
+        events: {
+          orderBy: [{ lap: "asc" }, { createdAt: "asc" }],
+        },
       },
-      events: {
-        orderBy: [{ lap: "asc" }, { createdAt: "asc" }],
-      },
-    },
-  });
+    }),
+    getSponsors(),
+  ]);
 
   if (!race) {
     notFound();
@@ -150,6 +155,14 @@ export default async function RaceDetailPage({
           </div>
         </div>
       </div>
+
+      {/* Espaço Estratégico: Banner de Patrocinador na Transmissão Ao Vivo */}
+      <SponsorBannerDisplay
+        sponsors={sponsors}
+        slot="RACE_BROADCAST"
+        placeholderTitle="Patrocinador Oficial da Transmissão Ao Vivo"
+        compact
+      />
 
       {/* Player Interativo de Transmissão Volta a Volta com Carregamento Sob Demanda */}
       <DynamicSection

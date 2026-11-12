@@ -9,6 +9,13 @@ import {
   suspendRace,
 } from "@/lib/race-service";
 import { recalculateSeasonStandings } from "@/lib/standings";
+import {
+  getSponsors,
+  saveSponsors,
+  SponsorBanner,
+  SponsorSlot,
+  SPONSOR_SLOT_LABELS,
+} from "@/lib/sponsors";
 
 export async function POST(req: NextRequest) {
   try {
@@ -746,6 +753,82 @@ export async function POST(req: NextRequest) {
       });
 
       return NextResponse.json({ success: true, driver: updated });
+    }
+
+    if (action === "ADD_SPONSOR") {
+      const { name, imageUrl, targetUrl, tagline, slot } = body;
+      if (!name || !imageUrl || !slot) {
+        return NextResponse.json(
+          { error: "Informe o nome do patrocinador, a posição e a URL da imagem." },
+          { status: 400 }
+        );
+      }
+
+      const validSlots: SponsorSlot[] = [
+        "HOME_MAIN",
+        "CHAMPIONSHIP_TOP",
+        "RACE_BROADCAST",
+        "TEAMS_GARAGE",
+        "GLOBAL_PARTNERS",
+      ];
+      const chosenSlot = validSlots.includes(slot as SponsorSlot)
+        ? (slot as SponsorSlot)
+        : "HOME_MAIN";
+
+      const currentSponsors = await getSponsors();
+      const newSponsor: SponsorBanner = {
+        id: `sp_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+        name: String(name).trim(),
+        imageUrl: String(imageUrl).trim(),
+        targetUrl: targetUrl ? String(targetUrl).trim() : undefined,
+        tagline: tagline ? String(tagline).trim() : undefined,
+        slot: chosenSlot,
+        createdAt: new Date().toISOString(),
+      };
+
+      const updatedSponsors = [...currentSponsors, newSponsor];
+      await saveSponsors(updatedSponsors, adminId);
+
+      await prisma.auditLog.create({
+        data: {
+          adminId,
+          actionType: "SPONSOR_ADDED",
+          targetEntity: "Sponsor",
+          targetId: newSponsor.id,
+          summary: `Patrocinador '${newSponsor.name}' adicionado na posição '${SPONSOR_SLOT_LABELS[chosenSlot]}'.`,
+          reason: "Inclusão de banner de patrocinador pela Administração.",
+        },
+      });
+
+      return NextResponse.json({ success: true, sponsor: newSponsor });
+    }
+
+    if (action === "DELETE_SPONSOR") {
+      const { sponsorId } = body;
+      const currentSponsors = await getSponsors();
+      const target = currentSponsors.find((s) => s.id === sponsorId);
+      if (!target) {
+        return NextResponse.json(
+          { error: "Banner de patrocinador não encontrado." },
+          { status: 404 }
+        );
+      }
+
+      const updatedSponsors = currentSponsors.filter((s) => s.id !== sponsorId);
+      await saveSponsors(updatedSponsors, adminId);
+
+      await prisma.auditLog.create({
+        data: {
+          adminId,
+          actionType: "SPONSOR_DELETED",
+          targetEntity: "Sponsor",
+          targetId: sponsorId,
+          summary: `Banner do patrocinador '${target.name}' removido.`,
+          reason: "Remoção de banner de patrocinador pela Administração.",
+        },
+      });
+
+      return NextResponse.json({ success: true });
     }
 
     return NextResponse.json({ error: "Ação inválida." }, { status: 400 });

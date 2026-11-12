@@ -4,14 +4,19 @@ import { prisma } from "@/lib/prisma";
 import { formatLapTime } from "@/engine/simulator";
 import { F1_POINTS_TABLE } from "@/engine/progression";
 import { DynamicSection } from "@/components/DynamicSection";
+import { SponsorBannerDisplay } from "@/components/SponsorBannerDisplay";
+import { getSponsors } from "@/lib/sponsors";
 import { Trophy, Shield, History, Zap, Award } from "lucide-react";
 
 export const dynamic = "force-dynamic";
 
 export default async function ChampionshipPage() {
-  const seasons = await prisma.season.findMany({
-    orderBy: { number: "desc" },
-  });
+  const [seasons, sponsors] = await Promise.all([
+    prisma.season.findMany({
+      orderBy: { number: "desc" },
+    }),
+    getSponsors(),
+  ]);
   const activeSeason =
     seasons.find((s) => s.status === "ACTIVE") || seasons[0];
 
@@ -87,6 +92,14 @@ export default async function ChampionshipPage() {
           ))}
         </div>
       </div>
+
+      {/* Espaço Estratégico: Banner de Patrocinador nas Tabelas do Campeonato */}
+      <SponsorBannerDisplay
+        sponsors={sponsors}
+        slot="CHAMPIONSHIP_TOP"
+        placeholderTitle="Patrocinador Oficial da Classificação • Diplomacia Motorsport"
+        compact
+      />
 
       {/* Campeonato de Pilotos — Carregado Sob Demanda */}
       <DynamicSection

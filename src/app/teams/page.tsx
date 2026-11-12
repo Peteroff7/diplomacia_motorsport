@@ -4,6 +4,8 @@ import { prisma } from "@/lib/prisma";
 import { getActiveUser } from "@/lib/session";
 import { CreateTeamModal } from "@/components/CreateTeamModal";
 import { DynamicSection } from "@/components/DynamicSection";
+import { SponsorBannerDisplay } from "@/components/SponsorBannerDisplay";
+import { getSponsors } from "@/lib/sponsors";
 import {
   Shield,
   Users,
@@ -19,10 +21,13 @@ import {
 export const dynamic = "force-dynamic";
 
 export default async function TeamsPage() {
-  const activeUser = await getActiveUser();
-  const activeSeason = await prisma.season.findFirst({
-    where: { status: "ACTIVE" },
-  });
+  const [activeUser, activeSeason, sponsors] = await Promise.all([
+    getActiveUser(),
+    prisma.season.findFirst({
+      where: { status: "ACTIVE" },
+    }),
+    getSponsors(),
+  ]);
 
   const allTeams = await prisma.team.findMany({
     include: {
@@ -196,6 +201,14 @@ export default async function TeamsPage() {
           </div>
         </div>
       )}
+
+      {/* Espaço Estratégico: Banner de Parceiro Técnico nas Escuderias */}
+      <SponsorBannerDisplay
+        sponsors={sponsors}
+        slot="TEAMS_GARAGE"
+        placeholderTitle="Parceiro Técnico Oficial das Escuderias"
+        compact
+      />
 
       {/* Grid de Cards das Escuderias Aprovadas com Carregamento Sob Demanda */}
       <DynamicSection

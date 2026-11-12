@@ -2,6 +2,8 @@ import React from "react";
 import Link from "next/link";
 import { prisma } from "@/lib/prisma";
 import { DynamicSection } from "@/components/DynamicSection";
+import { SponsorBannerDisplay } from "@/components/SponsorBannerDisplay";
+import { getSponsors } from "@/lib/sponsors";
 import {
   Calendar,
   Radio,
@@ -14,9 +16,12 @@ import {
 export const dynamic = "force-dynamic";
 
 export default async function RacesCalendarPage() {
-  const activeSeason = await prisma.season.findFirst({
-    where: { status: "ACTIVE" },
-  });
+  const [activeSeason, sponsors] = await Promise.all([
+    prisma.season.findFirst({
+      where: { status: "ACTIVE" },
+    }),
+    getSponsors(),
+  ]);
 
   const races = await prisma.race.findMany({
     where: activeSeason ? { seasonId: activeSeason.id } : undefined,
@@ -55,6 +60,14 @@ export default async function RacesCalendarPage() {
           <ArrowRight className="h-3.5 w-3.5" />
         </Link>
       </div>
+
+      {/* Espaço Estratégico: Banner de Patrocinador de Transmissão / Corridas */}
+      <SponsorBannerDisplay
+        sponsors={sponsors}
+        slot="RACE_BROADCAST"
+        placeholderTitle="Patrocinador Oficial de Transmissão • Diplomacia Motorsport"
+        compact
+      />
 
       <DynamicSection
         section="calendar"

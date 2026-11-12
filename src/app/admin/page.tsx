@@ -1,6 +1,7 @@
 import React from "react";
 import { prisma } from "@/lib/prisma";
 import { isAdminAuthenticated } from "@/lib/session";
+import { getSponsors, SPONSORS_CONFIG_RECORD_ID } from "@/lib/sponsors";
 import { AdminClient } from "@/components/AdminClient";
 import { AdminLoginGate } from "@/components/AdminLoginGate";
 
@@ -20,32 +21,35 @@ export default async function AdminPage() {
     return null;
   }
 
-  const [teams, races, drivers, circuits, auditLogs] = await Promise.all([
-    prisma.team.findMany({
-      include: {
-        owner: true,
-        drivers: { where: { isTitular: true } },
-      },
-      orderBy: { createdAt: "desc" },
-    }),
-    prisma.race.findMany({
-      where: { seasonId: activeSeason.id },
-      include: { circuit: true },
-      orderBy: { roundNumber: "asc" },
-    }),
-    prisma.driver.findMany({
-      include: { team: true },
-      orderBy: { number: "asc" },
-    }),
-    prisma.circuit.findMany({
-      orderBy: { name: "asc" },
-    }),
-    prisma.auditLog.findMany({
-      include: { admin: true },
-      orderBy: { createdAt: "desc" },
-      take: 40,
-    }),
-  ]);
+  const [teams, races, drivers, circuits, auditLogs, sponsors] =
+    await Promise.all([
+      prisma.team.findMany({
+        include: {
+          owner: true,
+          drivers: { where: { isTitular: true } },
+        },
+        orderBy: { createdAt: "desc" },
+      }),
+      prisma.race.findMany({
+        where: { seasonId: activeSeason.id },
+        include: { circuit: true },
+        orderBy: { roundNumber: "asc" },
+      }),
+      prisma.driver.findMany({
+        include: { team: true },
+        orderBy: { number: "asc" },
+      }),
+      prisma.circuit.findMany({
+        orderBy: { name: "asc" },
+      }),
+      prisma.auditLog.findMany({
+        where: { id: { not: SPONSORS_CONFIG_RECORD_ID } },
+        include: { admin: true },
+        orderBy: { createdAt: "desc" },
+        take: 40,
+      }),
+      getSponsors(),
+    ]);
 
   return (
     <AdminClient
@@ -100,6 +104,7 @@ export default async function AdminPage() {
         imageUrl: c.imageUrl,
         city: c.city,
       }))}
+      sponsors={sponsors}
       auditLogs={auditLogs.map((log) => ({
         id: log.id,
         adminName: log.admin.name,

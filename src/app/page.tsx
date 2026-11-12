@@ -3,6 +3,8 @@ import Link from "next/link";
 import { prisma } from "@/lib/prisma";
 import { formatLapTime, formatTotalRaceTime } from "@/engine/simulator";
 import { DynamicSection } from "@/components/DynamicSection";
+import { SponsorBannerDisplay } from "@/components/SponsorBannerDisplay";
+import { getSponsors } from "@/lib/sponsors";
 import {
   Flag,
   Trophy,
@@ -19,9 +21,12 @@ import {
 export const dynamic = "force-dynamic";
 
 export default async function HomePage() {
-  const activeSeason = await prisma.season.findFirst({
-    where: { status: "ACTIVE" },
-  });
+  const [activeSeason, sponsors] = await Promise.all([
+    prisma.season.findFirst({
+      where: { status: "ACTIVE" },
+    }),
+    getSponsors(),
+  ]);
 
   const races = await prisma.race.findMany({
     where: activeSeason ? { seasonId: activeSeason.id } : undefined,
@@ -246,6 +251,13 @@ export default async function HomePage() {
           </div>
         </div>
       </section>
+
+      {/* Espaço Estratégico: Banner Principal de Patrocinador Oficial na Home */}
+      <SponsorBannerDisplay
+        sponsors={sponsors}
+        slot="HOME_MAIN"
+        placeholderTitle="Patrocinador Master da Temporada • Diplomacia Motorsport"
+      />
 
       {/* Pódio da Última Corrida + Manchetes/Notícias do Campeonato */}
       {lastRace && (

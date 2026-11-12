@@ -3,8 +3,9 @@ import { Orbitron, Inter, JetBrains_Mono } from "next/font/google";
 import "./globals.css";
 import { Navbar } from "@/components/Navbar";
 import { PersistentCacheProvider } from "@/components/PersistentCacheProvider";
+import { SponsorBannerDisplay } from "@/components/SponsorBannerDisplay";
 import { getActiveUser, isAdminAuthenticated } from "@/lib/session";
-import { prisma } from "@/lib/prisma";
+import { getSponsors } from "@/lib/sponsors";
 
 const orbitron = Orbitron({
   subsets: ["latin"],
@@ -35,7 +36,10 @@ export default async function RootLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
-  const activeUser = await getActiveUser();
+  const [activeUser, sponsors] = await Promise.all([
+    getActiveUser(),
+    getSponsors(),
+  ]);
   const adminAuthed = isAdminAuthenticated();
 
   return (
@@ -49,8 +53,17 @@ export default async function RootLayout({
             activeUser={activeUser}
             isAdminAuthenticated={adminAuthed}
           />
-          <main className="mx-auto max-w-7xl px-4 py-6 pb-24 md:pb-8">{children}</main>
-          <footer className="mt-16 border-t border-motorsport-border bg-[#06070B] py-8 text-xs text-slate-500">
+          <main className="mx-auto max-w-7xl px-4 py-6 pb-24 md:pb-8">
+            {children}
+            <div className="mt-10">
+              <SponsorBannerDisplay
+                sponsors={sponsors}
+                slot="GLOBAL_PARTNERS"
+                placeholderTitle="Régua de Patrocinadores Oficiais • Diplomacia Motorsport"
+              />
+            </div>
+          </main>
+          <footer className="mt-8 border-t border-motorsport-border bg-[#06070B] py-8 text-xs text-slate-500">
             <div className="mx-auto flex max-w-7xl flex-col items-center justify-between gap-4 px-4 sm:flex-row">
               <div>
                 <span className="font-display font-bold uppercase text-slate-300">

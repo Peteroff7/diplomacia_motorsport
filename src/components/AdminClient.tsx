@@ -5,6 +5,11 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { invalidatePersistentCache } from "@/lib/persistent-cache";
 import {
+  SponsorBanner,
+  SponsorSlot,
+  SPONSOR_SLOT_LABELS,
+} from "@/lib/sponsors";
+import {
   Settings,
   Flag,
   ShieldAlert,
@@ -98,6 +103,7 @@ interface AdminClientProps {
   races: AdminRaceRow[];
   drivers: AdminDriverOption[];
   circuits: AdminCircuitOption[];
+  sponsors?: SponsorBanner[];
   auditLogs: AuditLogRow[];
 }
 
@@ -107,6 +113,7 @@ export function AdminClient({
   races,
   drivers,
   circuits,
+  sponsors = [],
   auditLogs,
 }: AdminClientProps) {
   const router = useRouter();
@@ -175,6 +182,13 @@ export function AdminClient({
   const [pointsMode, setPointsMode] = useState<"ADD" | "SET">("ADD");
   const [pointsAmount, setPointsAmount] = useState("2");
   const [pointsReason, setPointsReason] = useState("");
+
+  // Estado de Banners de Patrocinadores
+  const [sponsorName, setSponsorName] = useState("");
+  const [sponsorSlot, setSponsorSlot] = useState<SponsorSlot>("HOME_MAIN");
+  const [sponsorImageUrl, setSponsorImageUrl] = useState("");
+  const [sponsorTagline, setSponsorTagline] = useState("");
+  const [sponsorTargetUrl, setSponsorTargetUrl] = useState("");
 
   async function callAdminApi(payload: Record<string, unknown>, okMsg: string) {
     setError("");
@@ -1457,6 +1471,208 @@ export function AdminClient({
           </div>
         </div>
       </div>
+
+      {/* Painel de Banners de Patrocinadores Oficiais */}
+      <section className="rounded-2xl border border-motorsport-border bg-motorsport-surface p-6">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <ImageIcon className="h-5 w-5 text-amber-400" />
+            <h2 className="font-display text-base font-bold uppercase text-white">
+              Gerenciamento de Banners de Patrocinadores Oficiais
+            </h2>
+          </div>
+          <span className="text-[11px] text-slate-400">
+            Insira imagens de patrocinadores nos locais estratégicos do site (Home, Campeonato, Corridas, Escuderias e Rodapé).
+          </span>
+        </div>
+
+        <div className="grid gap-6 lg:grid-cols-12">
+          {/* Formulário de Inserção de Novo Patrocinador */}
+          <div className="lg:col-span-5 rounded-xl border border-motorsport-border bg-[#0B0E17] p-5">
+            <h3 className="mb-3 font-display text-xs font-bold uppercase tracking-wider text-amber-400">
+              Adicionar Novo Banner de Patrocinador
+            </h3>
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                callAdminApi(
+                  {
+                    action: "ADD_SPONSOR",
+                    name: sponsorName,
+                    slot: sponsorSlot,
+                    imageUrl: sponsorImageUrl,
+                    tagline: sponsorTagline,
+                    targetUrl: sponsorTargetUrl,
+                  },
+                  `Patrocinador '${sponsorName}' adicionado com sucesso!`
+                );
+                setSponsorName("");
+                setSponsorImageUrl("");
+                setSponsorTagline("");
+                setSponsorTargetUrl("");
+              }}
+              className="space-y-3 text-xs"
+            >
+              <div>
+                <label className="mb-1 block font-semibold uppercase text-slate-300">
+                  Nome do Patrocinador / Marca
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={sponsorName}
+                  onChange={(e) => setSponsorName(e.target.value)}
+                  placeholder="Ex: Banco Diplomacia / Pirelli / Petrobras"
+                  className="w-full rounded-lg border border-motorsport-border bg-[#08090E] px-3 py-2 text-white"
+                />
+              </div>
+
+              <div>
+                <label className="mb-1 block font-semibold uppercase text-slate-300">
+                  Local Estratégico no Site
+                </label>
+                <select
+                  value={sponsorSlot}
+                  onChange={(e) => setSponsorSlot(e.target.value as SponsorSlot)}
+                  className="w-full rounded-lg border border-motorsport-border bg-[#08090E] px-3 py-2 text-white"
+                >
+                  {(Object.keys(SPONSOR_SLOT_LABELS) as SponsorSlot[]).map(
+                    (slotKey) => (
+                      <option key={slotKey} value={slotKey}>
+                        {SPONSOR_SLOT_LABELS[slotKey]}
+                      </option>
+                    )
+                  )}
+                </select>
+              </div>
+
+              <div>
+                <label className="mb-1 block font-semibold uppercase text-slate-300">
+                  URL da Imagem do Banner
+                </label>
+                <input
+                  type="url"
+                  required
+                  value={sponsorImageUrl}
+                  onChange={(e) => setSponsorImageUrl(e.target.value)}
+                  placeholder="https://exemplo.com/banner-patrocinador.png"
+                  className="w-full rounded-lg border border-motorsport-border bg-[#08090E] px-3 py-2 text-white"
+                />
+              </div>
+
+              {sponsorImageUrl && (
+                <div className="relative h-24 w-full overflow-hidden rounded-lg border border-motorsport-border bg-black/50">
+                  <img
+                    src={sponsorImageUrl}
+                    alt="Preview do Patrocinador"
+                    className="h-full w-full object-contain"
+                    onError={(e) => {
+                      (e.target as HTMLElement).style.display = "none";
+                    }}
+                  />
+                </div>
+              )}
+
+              <div>
+                <label className="mb-1 block font-semibold uppercase text-slate-300">
+                  Slogan / Texto Curto (Opcional)
+                </label>
+                <input
+                  type="text"
+                  value={sponsorTagline}
+                  onChange={(e) => setSponsorTagline(e.target.value)}
+                  placeholder="Ex: Fornecedor Oficial da Temporada I"
+                  className="w-full rounded-lg border border-motorsport-border bg-[#08090E] px-3 py-2 text-white"
+                />
+              </div>
+
+              <div>
+                <label className="mb-1 block font-semibold uppercase text-slate-300">
+                  Link de Destino ao Clicar (Opcional)
+                </label>
+                <input
+                  type="url"
+                  value={sponsorTargetUrl}
+                  onChange={(e) => setSponsorTargetUrl(e.target.value)}
+                  placeholder="https://..."
+                  className="w-full rounded-lg border border-motorsport-border bg-[#08090E] px-3 py-2 text-white"
+                />
+              </div>
+
+              <button
+                type="submit"
+                disabled={loading}
+                className="w-full rounded-xl bg-amber-500 py-2.5 font-bold uppercase text-black transition hover:bg-amber-400 disabled:opacity-50"
+              >
+                Publicar Banner de Patrocinador
+              </button>
+            </form>
+          </div>
+
+          {/* Lista de Banners Ativos */}
+          <div className="lg:col-span-7 rounded-xl border border-motorsport-border bg-[#0B0E17] p-5">
+            <h3 className="mb-3 font-display text-xs font-bold uppercase tracking-wider text-white">
+              Banners de Patrocinadores Publicados ({sponsors.length})
+            </h3>
+
+            {sponsors.length === 0 ? (
+              <div className="flex h-48 flex-col items-center justify-center rounded-xl border border-dashed border-motorsport-border p-6 text-center text-xs text-slate-400">
+                Nenhum banner de patrocinador inserido ainda. Os espaços estratégicos exibem o quadro reservado até você publicar o primeiro banner ao lado.
+              </div>
+            ) : (
+              <div className="space-y-3 max-h-[420px] overflow-y-auto pr-1">
+                {sponsors.map((sp) => (
+                  <div
+                    key={sp.id}
+                    className="flex flex-col justify-between gap-3 rounded-xl border border-motorsport-border bg-[#08090E] p-3 sm:flex-row sm:items-center"
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="h-14 w-24 shrink-0 overflow-hidden rounded-lg border border-motorsport-border bg-black/60 flex items-center justify-center">
+                        <img
+                          src={sp.imageUrl}
+                          alt={sp.name}
+                          className="max-h-full max-w-full object-contain"
+                        />
+                      </div>
+                      <div className="min-w-0">
+                        <div className="font-display text-xs font-bold uppercase text-white truncate">
+                          {sp.name}
+                        </div>
+                        <div className="mt-0.5 text-[10px] font-semibold text-amber-400 truncate">
+                          {SPONSOR_SLOT_LABELS[sp.slot] || sp.slot}
+                        </div>
+                        {sp.tagline && (
+                          <div className="mt-0.5 text-[10px] text-slate-400 truncate">
+                            {sp.tagline}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() =>
+                        callAdminApi(
+                          {
+                            action: "DELETE_SPONSOR",
+                            sponsorId: sp.id,
+                          },
+                          `Banner de '${sp.name}' removido.`
+                        )
+                      }
+                      disabled={loading}
+                      className="inline-flex shrink-0 items-center justify-center gap-1 rounded-lg border border-red-500/40 bg-red-500/15 px-3 py-1.5 text-[11px] font-bold text-red-300 hover:bg-red-500/25"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                      <span>Remover</span>
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      </section>
 
       {/* 4. Log Imutável de Auditoria Administrativa */}
       <section className="rounded-2xl border border-motorsport-border bg-motorsport-surface p-6">
