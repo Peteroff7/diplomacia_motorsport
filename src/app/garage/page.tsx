@@ -78,7 +78,7 @@ export default async function GaragePage() {
                 activeSeason?.teamCreationCost ?? 500000
               ).toLocaleString(
                 "pt-BR"
-              )} no Diplomacia e aguarde a confirmação administrativa para liberar a Garagem.`
+              )} no Diplomacia (Enviar para a conta Diplomacia Motorsport) e aguarde a confirmação administrativa para liberar a Garagem.`
             : `Sua solicitação foi rejeitada (${
                 activeUser.ownedTeam.rejectionReason || "sem motivo informado"
               }). Acesse a aba Escuderias para reenviar.`}
