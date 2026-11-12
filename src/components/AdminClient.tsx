@@ -8,7 +8,7 @@ import {
   SponsorBanner,
   SponsorSlot,
   SPONSOR_SLOT_LABELS,
-} from "@/lib/sponsors";
+} from "@/lib/sponsor-types";
 import {
   Settings,
   Flag,

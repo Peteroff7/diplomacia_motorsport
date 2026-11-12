@@ -535,7 +535,7 @@ export default async function HomePage() {
       </DynamicSection>
 
       {/* Atalhos Rápidos de Gestão e Carreira */}
-      <section className="grid gap-4 sm:grid-cols-4">
+      <section className="grid gap-4 sm:grid-cols-3">
         <Link
           href="/teams"
           className="group rounded-xl border border-motorsport-border bg-motorsport-surface p-4 transition hover:border-motorsport-red"
@@ -570,18 +570,6 @@ export default async function HomePage() {
           </h3>
           <p className="mt-1 text-xs text-slate-400">
             Suba de nível e distribua pontos nos 6 atributos do seu piloto.
-          </p>
-        </Link>
-        <Link
-          href="/admin"
-          className="group rounded-xl border border-motorsport-border bg-motorsport-surface p-4 transition hover:border-blue-500"
-        >
-          <Award className="mb-2 h-6 w-6 text-blue-400" />
-          <h3 className="font-display text-sm font-bold uppercase text-white">
-            Direção de Prova
-          </h3>
-          <p className="mt-1 text-xs text-slate-400">
-            Inicie corridas, homologue etapas e consulte o log de auditoria.
           </p>
         </Link>
       </section>

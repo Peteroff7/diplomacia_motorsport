@@ -1,5 +1,5 @@
 import React from "react";
-import { SponsorBanner, SponsorSlot } from "@/lib/sponsors";
+import { SponsorBanner, SponsorSlot } from "@/lib/sponsor-types";
 import { Award, ExternalLink } from "lucide-react";
 
 interface SponsorBannerDisplayProps {
@@ -163,3 +163,4 @@ export function SponsorBannerDisplay({
     </div>
   );
 }
+
