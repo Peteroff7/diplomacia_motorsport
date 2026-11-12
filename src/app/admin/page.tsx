@@ -72,7 +72,6 @@ export default async function AdminPage() {
         requestedJoinAsDriver: t.requestedJoinAsDriver,
         allowSingleDriverException: t.allowSingleDriverException,
         ownerName: t.owner.name,
-        ownerEmail: t.owner.email,
         titularDriversCount: t.drivers.length,
         createdAt: t.createdAt.toISOString(),
       }))}

@@ -300,7 +300,7 @@ export async function POST(req: NextRequest) {
             name: team.name,
             shortName: team.shortName,
             status: team.status,
-            owner: team.owner.email,
+            ownerName: team.owner.name,
           }),
           newState: null,
           reason: "Exclusão administrativa de escuderia.",

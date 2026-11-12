@@ -38,7 +38,6 @@ interface AdminTeamRequestRow {
   requestedJoinAsDriver: boolean;
   allowSingleDriverException: boolean;
   ownerName: string;
-  ownerEmail: string;
   titularDriversCount: number;
   createdAt: string;
 }
@@ -297,9 +296,6 @@ export function AdminClient({
                       <td className="py-3">
                         <div className="font-medium text-slate-200">
                           {t.ownerName}
-                        </div>
-                        <div className="text-[10px] text-slate-400">
-                          {t.ownerEmail}
                         </div>
                       </td>
                       <td className="py-3 text-center font-mono">
