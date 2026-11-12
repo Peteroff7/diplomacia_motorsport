@@ -37,24 +37,6 @@ export default async function RootLayout({
 }>) {
   const activeUser = await getActiveUser();
   const adminAuthed = isAdminAuthenticated();
-  const allUsers = await prisma.user.findMany({
-    where: { role: "PLAYER" },
-    include: {
-      ownedTeam: {
-        select: {
-          id: true,
-          name: true,
-          shortName: true,
-          primaryColor: true,
-          status: true,
-        },
-      },
-      driver: {
-        select: { id: true, name: true, code: true, number: true },
-      },
-    },
-    orderBy: { createdAt: "asc" },
-  });
 
   return (
     <html
@@ -65,7 +47,6 @@ export default async function RootLayout({
         <PersistentCacheProvider>
           <Navbar
             activeUser={activeUser}
-            allUsers={allUsers}
             isAdminAuthenticated={adminAuthed}
           />
           <main className="mx-auto max-w-7xl px-4 py-6 pb-24 md:pb-8">{children}</main>

@@ -20,6 +20,8 @@ import {
   X,
   Lock,
   Menu,
+  LogOut,
+  User,
 } from "lucide-react";
 
 interface UserOption {
@@ -44,7 +46,6 @@ interface UserOption {
 
 interface NavbarProps {
   activeUser: UserOption | null;
-  allUsers: UserOption[];
   isAdminAuthenticated?: boolean;
 }
 
@@ -62,30 +63,29 @@ const NAV_ITEMS = [
 
 export function Navbar({
   activeUser,
-  allUsers,
   isAdminAuthenticated = false,
 }: NavbarProps) {
   const pathname = usePathname();
   const router = useRouter();
-  const [dropdownOpen, setDropdownOpen] = useState(false);
+  const [userMenuOpen, setUserMenuOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [registerModalOpen, setRegisterModalOpen] = useState(false);
-  const [authMode, setAuthMode] = useState<"register" | "login">("register");
+  const [authMode, setAuthMode] = useState<"register" | "login">("login");
   const [newName, setNewName] = useState("");
   const [newLogin, setNewLogin] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
-  async function handleSwitchUser(userId: string) {
+  async function handleLogout() {
     setLoading(true);
     try {
       await fetch("/api/auth", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "SWITCH_USER", userId }),
+        body: JSON.stringify({ action: "USER_LOGOUT" }),
       });
-      setDropdownOpen(false);
+      setUserMenuOpen(false);
       await invalidatePersistentCache();
       router.refresh();
     } finally {
@@ -159,7 +159,7 @@ export function Navbar({
             </div>
           </Link>
 
-          {/* Seletor de Sessão de Jogador Ativo */}
+          {/* Área de Autenticação / Perfil do Jogador */}
           <div className="relative flex shrink-0 items-center gap-1.5 sm:gap-2">
             {isAdminAuthenticated && (
               <Link
@@ -171,60 +171,138 @@ export function Navbar({
               </Link>
             )}
 
-            <button
-              onClick={() => {
-                setMobileMenuOpen(false);
-                setDropdownOpen(!dropdownOpen);
-              }}
-              disabled={loading}
-              className="flex max-w-[155px] sm:max-w-none items-center gap-2 rounded-lg border border-motorsport-border bg-motorsport-surface px-2.5 py-1.5 sm:px-3 text-left text-xs transition hover:border-slate-600"
-            >
-              <span
-                className="h-2 w-2 sm:h-2.5 sm:w-2.5 shrink-0 rounded-full"
-                style={{
-                  backgroundColor:
-                    activeUser?.ownedTeam?.primaryColor || "#10B981",
-                }}
-              />
-              <div className="min-w-0">
-                <div className="flex items-center gap-1.5 font-semibold text-white">
-                  <span className="truncate text-[11px] sm:text-xs">
-                    {activeUser?.name || "Conta / Login"}
-                  </span>
-                  {activeUser?.ownedTeam && (
-                    <span
-                      className="hidden sm:inline-block shrink-0 rounded px-1.5 py-0.2 text-[10px] font-bold text-white"
-                      style={{
-                        backgroundColor: activeUser.ownedTeam.primaryColor,
-                      }}
-                    >
-                      {activeUser.ownedTeam.shortName}
-                    </span>
-                  )}
-                  {activeUser?.driver && (
-                    <span className="hidden lg:inline-block shrink-0 font-mono text-[10px] text-slate-400">
-                      #{activeUser.driver.number} {activeUser.driver.code}
-                    </span>
-                  )}
-                </div>
-                <div className="hidden sm:block text-[10px] text-slate-400">
-                  Trocar Jogador Ativo
-                </div>
+            {activeUser ? (
+              <div className="relative">
+                <button
+                  onClick={() => {
+                    setMobileMenuOpen(false);
+                    setUserMenuOpen(!userMenuOpen);
+                  }}
+                  disabled={loading}
+                  className="flex max-w-[170px] sm:max-w-none items-center gap-2 rounded-lg border border-motorsport-border bg-motorsport-surface px-2.5 py-1.5 sm:px-3 text-left text-xs transition hover:border-slate-600"
+                >
+                  <span
+                    className="h-2.5 w-2.5 shrink-0 rounded-full"
+                    style={{
+                      backgroundColor:
+                        activeUser.ownedTeam?.primaryColor || "#10B981",
+                    }}
+                  />
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-1.5 font-semibold text-white">
+                      <span className="truncate text-[11px] sm:text-xs">
+                        {activeUser.name}
+                      </span>
+                      {activeUser.ownedTeam && (
+                        <span
+                          className="hidden sm:inline-block shrink-0 rounded px-1.5 py-0.2 text-[10px] font-bold text-white"
+                          style={{
+                            backgroundColor: activeUser.ownedTeam.primaryColor,
+                          }}
+                        >
+                          {activeUser.ownedTeam.shortName}
+                        </span>
+                      )}
+                      {activeUser.driver && (
+                        <span className="hidden lg:inline-block shrink-0 font-mono text-[10px] text-slate-400">
+                          #{activeUser.driver.number} {activeUser.driver.code}
+                        </span>
+                      )}
+                    </div>
+                    <div className="hidden sm:block text-[10px] text-emerald-400 font-medium">
+                      Conta Ativa
+                    </div>
+                  </div>
+                  <ChevronDown className="h-3.5 w-3.5 shrink-0 text-slate-400" />
+                </button>
+
+                {userMenuOpen && (
+                  <div className="fixed inset-x-3 top-14 sm:absolute sm:inset-x-auto sm:right-0 sm:top-12 z-50 sm:w-72 rounded-xl border border-motorsport-border bg-[#10131C] p-3 shadow-2xl">
+                    <div className="mb-2 flex items-center justify-between border-b border-motorsport-border px-1 pb-2">
+                      <div className="min-w-0">
+                        <div className="font-semibold text-white text-xs truncate">
+                          {activeUser.name}
+                        </div>
+                        <div className="text-[10px] text-slate-400 truncate">
+                          {activeUser.email}
+                        </div>
+                      </div>
+                      <button
+                        onClick={() => setUserMenuOpen(false)}
+                        className="text-slate-400 hover:text-white"
+                      >
+                        <X className="h-4 w-4" />
+                      </button>
+                    </div>
+
+                    <div className="space-y-1 py-1 text-xs">
+                      {activeUser.ownedTeam && (
+                        <Link
+                          href="/garage"
+                          onClick={() => setUserMenuOpen(false)}
+                          className="flex items-center justify-between rounded-lg px-2.5 py-2 text-slate-300 hover:bg-slate-800/70 hover:text-white transition"
+                        >
+                          <div className="flex items-center gap-2">
+                            <Wrench className="h-3.5 w-3.5 text-slate-400" />
+                            <span>Minha Garagem</span>
+                          </div>
+                          <span
+                            className="rounded px-1.5 py-0.5 text-[10px] font-bold text-white"
+                            style={{
+                              backgroundColor: activeUser.ownedTeam.primaryColor,
+                            }}
+                          >
+                            {activeUser.ownedTeam.shortName}
+                          </span>
+                        </Link>
+                      )}
+
+                      {activeUser.driver && (
+                        <Link
+                          href="/career"
+                          onClick={() => setUserMenuOpen(false)}
+                          className="flex items-center justify-between rounded-lg px-2.5 py-2 text-slate-300 hover:bg-slate-800/70 hover:text-white transition"
+                        >
+                          <div className="flex items-center gap-2">
+                            <TrendingUp className="h-3.5 w-3.5 text-slate-400" />
+                            <span>Minha Carreira</span>
+                          </div>
+                          <span className="font-mono text-[10px] text-slate-400">
+                            #{activeUser.driver.number} {activeUser.driver.code}
+                          </span>
+                        </Link>
+                      )}
+                    </div>
+
+                    <div className="mt-2 border-t border-motorsport-border pt-2">
+                      <button
+                        onClick={handleLogout}
+                        disabled={loading}
+                        className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-red-500/30 bg-red-500/10 py-2 text-xs font-bold uppercase text-red-400 hover:bg-red-500/20 transition"
+                      >
+                        <LogOut className="h-3.5 w-3.5" />
+                        <span>Sair da Conta</span>
+                      </button>
+                    </div>
+                  </div>
+                )}
               </div>
-              <ChevronDown className="h-3.5 w-3.5 shrink-0 text-slate-400" />
-            </button>
-
-            <button
-              onClick={() => setRegisterModalOpen(true)}
-              className="hidden sm:flex items-center gap-1.5 rounded-lg bg-motorsport-red px-3 py-2 text-xs font-bold uppercase tracking-wider text-white transition hover:bg-red-700"
-            >
-              <PlusCircle className="h-3.5 w-3.5" />
-              <span>Novo Jogador</span>
-            </button>
+            ) : (
+              <button
+                onClick={() => {
+                  setAuthMode("login");
+                  setRegisterModalOpen(true);
+                }}
+                className="flex items-center gap-1.5 rounded-lg bg-motorsport-red px-3 py-1.5 text-xs font-bold uppercase tracking-wider text-white transition hover:bg-red-700 shadow-sm"
+              >
+                <User className="h-3.5 w-3.5" />
+                <span>Entrar / Cadastrar</span>
+              </button>
+            )}
 
             <button
               onClick={() => {
-                setDropdownOpen(false);
+                setUserMenuOpen(false);
                 setMobileMenuOpen(!mobileMenuOpen);
               }}
               className="md:hidden flex h-8 w-8 items-center justify-center rounded-lg border border-motorsport-border bg-motorsport-surface text-slate-300 hover:text-white"
@@ -236,80 +314,6 @@ export function Navbar({
                 <Menu className="h-4 w-4" />
               )}
             </button>
-
-            {dropdownOpen && (
-              <div className="fixed inset-x-3 top-14 sm:absolute sm:inset-x-auto sm:right-0 sm:top-12 z-50 sm:w-80 rounded-xl border border-motorsport-border bg-[#10131C] p-3 shadow-2xl">
-                <div className="mb-2 flex items-center justify-between border-b border-motorsport-border px-1 pb-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-                  <span>Jogadores Cadastrados</span>
-                  <button
-                    onClick={() => setDropdownOpen(false)}
-                    className="text-slate-400 hover:text-white"
-                  >
-                    <X className="h-4 w-4" />
-                  </button>
-                </div>
-                <div className="max-h-64 space-y-1 overflow-y-auto pr-1">
-                  {allUsers.length === 0 ? (
-                    <div className="py-4 text-center text-xs text-slate-400">
-                      Nenhum jogador cadastrado ainda.
-                    </div>
-                  ) : (
-                    allUsers.map((u) => {
-                      const isCurrent = u.id === activeUser?.id;
-                      return (
-                        <button
-                          key={u.id}
-                          onClick={() => handleSwitchUser(u.id)}
-                          className={`flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left text-xs transition ${
-                            isCurrent
-                              ? "bg-motorsport-red/20 border border-motorsport-red/40 text-white"
-                              : "hover:bg-slate-800/70 text-slate-300"
-                          }`}
-                        >
-                          <div className="truncate pr-2">
-                            <div className="flex items-center gap-1.5 font-medium">
-                              <UserCheck className="h-3.5 w-3.5 shrink-0 text-slate-400" />
-                              <span className="truncate">{u.name}</span>
-                            </div>
-                            <div className="mt-0.5 text-[10px] text-slate-400 truncate">
-                              {u.ownedTeam && u.driver
-                                ? `Proprietário & Piloto (${u.ownedTeam.name})`
-                                : u.ownedTeam
-                                ? `Escuderia: ${u.ownedTeam.name} (${u.ownedTeam.status})`
-                                : u.driver
-                                ? `Piloto #${u.driver.number} (${u.driver.code})`
-                                : "Jogador sem escuderia/piloto"}
-                            </div>
-                          </div>
-                          {u.ownedTeam && (
-                            <span
-                              className="shrink-0 rounded px-1.5 py-0.5 font-mono text-[10px] font-bold text-white"
-                              style={{
-                                backgroundColor: u.ownedTeam.primaryColor,
-                              }}
-                            >
-                              {u.ownedTeam.shortName}
-                            </span>
-                          )}
-                        </button>
-                      );
-                    })
-                  )}
-                </div>
-                <div className="mt-2 border-t border-motorsport-border pt-2">
-                  <button
-                    onClick={() => {
-                      setDropdownOpen(false);
-                      setRegisterModalOpen(true);
-                    }}
-                    className="flex w-full items-center justify-center gap-1.5 rounded-lg bg-motorsport-red py-2 text-xs font-bold uppercase text-white hover:bg-red-700"
-                  >
-                    <PlusCircle className="h-3.5 w-3.5" />
-                    <span>Criar Login / Entrar na Conta</span>
-                  </button>
-                </div>
-              </div>
-            )}
           </div>
         </div>
 
@@ -374,16 +378,44 @@ export function Navbar({
             </div>
 
             <div className="mt-3 flex items-center justify-between gap-2">
-              <button
-                onClick={() => {
-                  setMobileMenuOpen(false);
-                  setRegisterModalOpen(true);
-                }}
-                className="flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-motorsport-red py-2.5 text-xs font-bold uppercase text-white hover:bg-red-700"
-              >
-                <PlusCircle className="h-4 w-4" />
-                <span>Criar Login / Entrar</span>
-              </button>
+              {activeUser ? (
+                <div className="flex flex-1 items-center justify-between gap-2 rounded-xl border border-motorsport-border bg-motorsport-surface p-2.5">
+                  <div className="min-w-0">
+                    <div className="text-xs font-bold text-white truncate">
+                      {activeUser.name}
+                    </div>
+                    <div className="text-[10px] text-slate-400 truncate">
+                      {activeUser.ownedTeam?.name ||
+                        (activeUser.driver
+                          ? `Piloto #${activeUser.driver.number} (${activeUser.driver.code})`
+                          : activeUser.email)}
+                    </div>
+                  </div>
+                  <button
+                    onClick={() => {
+                      setMobileMenuOpen(false);
+                      handleLogout();
+                    }}
+                    disabled={loading}
+                    className="flex shrink-0 items-center gap-1 rounded-lg border border-red-500/30 bg-red-500/10 px-2.5 py-1.5 text-[10px] font-bold uppercase text-red-400 hover:bg-red-500/20"
+                  >
+                    <LogOut className="h-3 w-3" />
+                    <span>Sair</span>
+                  </button>
+                </div>
+              ) : (
+                <button
+                  onClick={() => {
+                    setMobileMenuOpen(false);
+                    setAuthMode("login");
+                    setRegisterModalOpen(true);
+                  }}
+                  className="flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-motorsport-red py-2.5 text-xs font-bold uppercase text-white hover:bg-red-700"
+                >
+                  <User className="h-4 w-4" />
+                  <span>Entrar / Cadastrar</span>
+                </button>
+              )}
 
               {isAdminAuthenticated && (
                 <Link
@@ -439,7 +471,7 @@ export function Navbar({
         <button
           type="button"
           onClick={() => {
-            setDropdownOpen(false);
+            setUserMenuOpen(false);
             setMobileMenuOpen(!mobileMenuOpen);
           }}
           className={`flex flex-col items-center justify-center py-1 rounded-lg text-[9px] font-bold uppercase tracking-tight transition ${

@@ -296,3 +296,4 @@ model AuditLog {
   reason        String
   createdAt     DateTime @default(now())
 }
+

@@ -12,34 +12,9 @@ import { serverEnv } from "@/config/env";
 export async function GET() {
   const activeUser = await getActiveUser();
   const adminAuthed = isAdminAuthenticated();
-  const allUsers = await prisma.user.findMany({
-    where: { role: "PLAYER" },
-    include: {
-      ownedTeam: {
-        select: {
-          id: true,
-          name: true,
-          shortName: true,
-          primaryColor: true,
-          status: true,
-        },
-      },
-      driver: {
-        select: {
-          id: true,
-          name: true,
-          code: true,
-          number: true,
-          teamId: true,
-        },
-      },
-    },
-    orderBy: { createdAt: "asc" },
-  });
 
   return NextResponse.json({
     activeUser,
-    allUsers,
     isAdminAuthenticated: adminAuthed,
   });
 }
@@ -105,21 +80,9 @@ export async function POST(req: NextRequest) {
       return res;
     }
 
-    if (action === "SWITCH_USER") {
-      const { userId } = body;
-      const user = await prisma.user.findUnique({ where: { id: userId } });
-      if (!user || user.role === "ADMIN") {
-        return NextResponse.json(
-          { error: "Jogador não encontrado." },
-          { status: 404 }
-        );
-      }
-
-      const res = NextResponse.json({ success: true, user });
-      res.cookies.set(SESSION_COOKIE_NAME, user.id, {
-        path: "/",
-        maxAge: 60 * 60 * 24 * 30,
-      });
+    if (action === "USER_LOGOUT") {
+      const res = NextResponse.json({ success: true });
+      res.cookies.delete(SESSION_COOKIE_NAME);
       return res;
     }
 

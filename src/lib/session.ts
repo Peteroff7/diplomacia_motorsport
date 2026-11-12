@@ -75,25 +75,6 @@ export async function getActiveUser() {
     }
   }
 
-  // Fallback padrão: primeiro jogador comum cadastrado
-  const fallbackPlayer = await prisma.user.findFirst({
-    where: { role: "PLAYER" },
-    include: {
-      ownedTeam: {
-        include: {
-          drivers: { include: { attributes: true } },
-          cars: true,
-        },
-      },
-      driver: {
-        include: {
-          attributes: true,
-          team: true,
-        },
-      },
-    },
-    orderBy: { createdAt: "asc" },
-  });
-
-  return fallbackPlayer;
+  // Sem fallback automático: o usuário precisa efetuar login com sua senha
+  return null;
 }
