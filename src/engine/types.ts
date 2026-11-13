@@ -69,6 +69,17 @@ export interface QualifyingEntry {
   compound: TireCompound;
 }
 
+export type StrategyRiskLevel = "conservadora" | "recomendada" | "arriscada";
+
+export interface TeamTireStrategy {
+  teamId: string;
+  driverId?: string;
+  pitStopsCount: 1 | 2 | 3 | 4;
+  stintCompounds: TireCompound[];
+  plannedPitLaps: number[];
+  riskLevel?: StrategyRiskLevel;
+}
+
 export interface LapDriverSnapshot {
   position: number;
   gridPosition: number;
@@ -88,6 +99,8 @@ export interface LapDriverSnapshot {
   tireHealth: number; // 0 to 100
   tireAgeLaps: number;
   pitStops: number;
+  plannedStops?: number;
+  nextPitLap?: number;
   inPit: boolean;
   status: "RACING" | "FINISHED" | "DNF_CRASH" | "DNF_MECHANICAL";
   dnfReason?: string;
@@ -175,6 +188,7 @@ export interface RaceSimulationInput {
   circuit: SimCircuit;
   drivers: SimDriver[];
   carsByTeamId: Record<string, SimCar>;
+  strategiesByTeamId?: Record<string, TeamTireStrategy>;
 }
 
 export interface RaceSimulationOutput {

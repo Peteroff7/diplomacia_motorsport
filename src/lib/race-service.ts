@@ -9,6 +9,7 @@ import {
   RaceSimulationInput,
   SimCar,
   SimDriver,
+  TeamTireStrategy,
   WeatherCondition,
 } from "@/engine/types";
 import { recalculateSeasonStandings } from "./standings";
@@ -93,6 +94,29 @@ async function buildSimulationInput(raceId: string): Promise<RaceSimulationInput
     };
   }
 
+  // Carrega as estratégias de pneus registradas pelas equipes para esta corrida
+  const dbStrategies = await prisma.raceStrategy.findMany({
+    where: { raceId: race.id },
+  });
+
+  const strategiesByTeamId: Record<string, TeamTireStrategy> = {};
+  for (const st of dbStrategies) {
+    try {
+      const stintCompounds = JSON.parse(st.stintCompoundsJson);
+      const plannedPitLaps = JSON.parse(st.plannedPitLapsJson);
+      strategiesByTeamId[st.teamId] = {
+        teamId: st.teamId,
+        driverId: st.driverId ?? undefined,
+        pitStopsCount: st.pitStopsCount as 1 | 2 | 3 | 4,
+        stintCompounds,
+        plannedPitLaps,
+        riskLevel: st.riskLevel as any,
+      };
+    } catch (err) {
+      console.error(`Erro ao carregar estratégia da equipe ${st.teamId}:`, err);
+    }
+  }
+
   return {
     raceId: race.id,
     raceName: race.name,
@@ -116,6 +140,7 @@ async function buildSimulationInput(raceId: string): Promise<RaceSimulationInput
     },
     drivers: simDrivers,
     carsByTeamId,
+    strategiesByTeamId,
   };
 }
 

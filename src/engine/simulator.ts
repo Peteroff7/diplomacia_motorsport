@@ -175,6 +175,9 @@ interface ActiveCarState {
   tireHealth: number; // 0..100
   tireAgeLaps: number;
   pitStopsCount: number;
+  plannedStopsCount: number;
+  stintCompounds: TireCompound[];
+  currentStintIdx: number;
   compoundHistory: TireCompound[];
   plannedPitLaps: number[];
   inPitThisLap: boolean;
@@ -256,37 +259,54 @@ export function simulateRace(
     const startWet =
       initialWeather === "LIGHT_RAIN" || initialWeather === "HEAVY_RAIN";
 
-    // Define estratégia de 1 ou 2 paradas de acordo com o desgaste do circuito
-    const isTwoStopTrack =
-      circuit.tireWearRate >= 68 || (circuit.tireWearRate >= 52 && rng.next() < 0.45);
-
-    let startCompound: TireCompound = "SOFT";
+    const customStrat = input.strategiesByTeamId?.[driver.teamId];
+    let startCompound: TireCompound = "MEDIUM";
     let plannedPitLaps: number[] = [];
+    let stintCompounds: TireCompound[] = [];
+    let plannedStopsCount: number = 3;
 
-    if (startWet) {
-      startCompound = "WET";
-      plannedPitLaps = [Math.round(totalLaps * 0.52 + rng.int(-3, 3))];
-    } else if (isTwoStopTrack) {
-      startCompound = q.position <= 10 ? "SOFT" : rng.pick(["SOFT", "MEDIUM"]);
-      const pit1 = Math.max(8, Math.round(totalLaps * 0.29 + rng.int(-2, 2)));
-      const pit2 = Math.min(
-        totalLaps - 4,
-        Math.round(totalLaps * 0.64 + rng.int(-2, 2))
-      );
-      plannedPitLaps = [pit1, pit2];
+    if (
+      customStrat &&
+      customStrat.stintCompounds &&
+      customStrat.stintCompounds.length > 0 &&
+      customStrat.plannedPitLaps
+    ) {
+      plannedStopsCount = customStrat.pitStopsCount;
+      stintCompounds = [...customStrat.stintCompounds];
+      plannedPitLaps = [...customStrat.plannedPitLaps];
+      startCompound = stintCompounds[0] || (startWet ? "WET" : "MEDIUM");
+      if (startWet && startCompound !== "WET") {
+        startCompound = "WET";
+        stintCompounds[0] = "WET";
+      }
     } else {
-      startCompound = q.position <= 12 ? "SOFT" : "MEDIUM";
-      const pit1 = Math.max(
-        10,
-        Math.min(
-          totalLaps - 5,
-          Math.round(
-            totalLaps * (startCompound === "SOFT" ? 0.42 : 0.54) +
-              rng.int(-2, 2)
-          )
-        )
-      );
-      plannedPitLaps = [pit1];
+      // Padrão DPM (Seção 2 & Seção 11): Referência recomendada de 3 paradas (4 stints)
+      plannedStopsCount = 3;
+      if (startWet) {
+        startCompound = "WET";
+        stintCompounds = ["WET", "WET", "WET", "WET"];
+        plannedPitLaps = [
+          Math.round(totalLaps * 0.25),
+          Math.round(totalLaps * 0.5),
+          Math.round(totalLaps * 0.75),
+        ];
+      } else if (circuit.tireWearRate >= 60) {
+        startCompound = "MEDIUM";
+        stintCompounds = ["MEDIUM", "HARD", "MEDIUM", "SOFT"];
+        plannedPitLaps = [
+          Math.max(6, Math.round(totalLaps * 0.24 + rng.int(-1, 1))),
+          Math.round(totalLaps * 0.5 + rng.int(-1, 1)),
+          Math.min(totalLaps - 4, Math.round(totalLaps * 0.74 + rng.int(-1, 1))),
+        ];
+      } else {
+        startCompound = q.position <= 8 ? "SOFT" : "MEDIUM";
+        stintCompounds = [startCompound, "HARD", "MEDIUM", "SOFT"];
+        plannedPitLaps = [
+          Math.max(6, Math.round(totalLaps * 0.22 + rng.int(-1, 1))),
+          Math.round(totalLaps * 0.48 + rng.int(-1, 1)),
+          Math.min(totalLaps - 4, Math.round(totalLaps * 0.72 + rng.int(-1, 1))),
+        ];
+      }
     }
 
     return {
@@ -305,6 +325,9 @@ export function simulateRace(
       tireHealth: 100,
       tireAgeLaps: 0,
       pitStopsCount: 0,
+      plannedStopsCount,
+      stintCompounds,
+      currentStintIdx: 0,
       compoundHistory: [startCompound],
       plannedPitLaps,
       inPitThisLap: false,
@@ -467,6 +490,31 @@ export function simulateRace(
           ? 770 + (45 - s.tireHealth) * 42
           : 1610 + (25 - s.tireHealth) * 95;
 
+      // Penalidade física de precipício (cliff) se pneus estiverem no fim da vida útil (< 20%)
+      const cliffPenaltyMs =
+        s.tireHealth < 20 ? Math.round((20 - s.tireHealth) * 180) : 0;
+
+      // Alerta de desgaste crítico no rádio/feed
+      if (
+        s.tireHealth < 20 &&
+        s.tireHealth >= 12 &&
+        !s.inPitThisLap &&
+        s.tireAgeLaps > 4 &&
+        lap % 4 === 0
+      ) {
+        events.push({
+          lap,
+          type: "INCIDENT",
+          severity: "WARNING",
+          primaryDriverId: s.driver.id,
+          primaryDriverName: s.driver.name,
+          teamColor: s.driver.teamColor,
+          description: `ALERTA DE DESGASTE: Pneus de ${s.driver.name} atingem o 'cliff' crítico (${Math.round(
+            s.tireHealth
+          )}% de vida). O ritmo de corrida desmorona!`,
+        });
+      }
+
       // Penalidade se estiver com pneu errado para o clima
       let weatherMismatchMs = 0;
       if (isTrackWet && s.tireCompound !== "WET") {
@@ -499,7 +547,7 @@ export function simulateRace(
       // 3. Decisão de Pit Stop
       const isPlannedPit = s.plannedPitLaps.includes(lap);
       const needsEmergencyTirePit =
-        lap < totalLaps - 1 && s.tireHealth < 23;
+        lap < totalLaps - 1 && s.tireHealth <= 12;
       const needsWeatherPit =
         lap < totalLaps - 2 &&
         ((isTrackWet && s.tireCompound !== "WET") ||
@@ -512,21 +560,29 @@ export function simulateRace(
       ) {
         s.inPitThisLap = true;
         s.pitStopsCount += 1;
+        const prevCompound = s.tireCompound;
+        const prevHealth = Math.round(s.tireHealth);
+
         // Tempo de parada nos boxes: ~21.2s ± variação da equipe
         pitStopLossMs = Math.round(
           21200 - (s.car.chassis - 60) * 18 + rng.range(-380, 1450)
         );
 
-        const remainingLaps = totalLaps - lap;
         let nextCompound: TireCompound = "MEDIUM";
         if (isTrackWet) {
           nextCompound = "WET";
-        } else if (remainingLaps <= Math.max(12, Math.round(totalLaps * 0.28))) {
-          nextCompound = s.tireCompound === "SOFT" ? "MEDIUM" : "SOFT";
-        } else if (remainingLaps >= Math.round(totalLaps * 0.48)) {
-          nextCompound = s.tireCompound === "HARD" ? "MEDIUM" : "HARD";
+        } else if (s.currentStintIdx + 1 < s.stintCompounds.length) {
+          s.currentStintIdx += 1;
+          const candidate = s.stintCompounds[s.currentStintIdx];
+          nextCompound = candidate === "WET" ? "MEDIUM" : candidate;
         } else {
-          nextCompound = s.tireCompound === "MEDIUM" ? "HARD" : "MEDIUM";
+          // Stints planejados esgotados (parada de emergência adicional)
+          const remainingLaps = totalLaps - lap;
+          if (remainingLaps <= Math.max(12, Math.round(totalLaps * 0.28))) {
+            nextCompound = s.tireCompound === "SOFT" ? "MEDIUM" : "SOFT";
+          } else {
+            nextCompound = "HARD";
+          }
         }
 
         s.tireCompound = nextCompound;
@@ -534,19 +590,45 @@ export function simulateRace(
         s.tireAgeLaps = 0;
         s.compoundHistory.push(nextCompound);
         // Remove paradas planejadas próximas para não parar 2 voltas seguidas
-        s.plannedPitLaps = s.plannedPitLaps.filter((pl) => pl > lap + 5);
+        s.plannedPitLaps = s.plannedPitLaps.filter((pl) => pl > lap + 4);
 
-        events.push({
-          lap,
-          type: "PIT_STOP",
-          severity: "INFO",
-          primaryDriverId: s.driver.id,
-          primaryDriverName: s.driver.name,
-          teamColor: s.driver.teamColor,
-          description: `Box para ${s.driver.name} (${s.driver.teamName}): calça pneus ${nextCompound} (parada #${s.pitStopsCount}, +${(
-            pitStopLossMs / 1000
-          ).toFixed(1)}s no pit lane).`,
-        });
+        if (needsEmergencyTirePit) {
+          events.push({
+            lap,
+            type: "PIT_STOP",
+            severity: "WARNING",
+            primaryDriverId: s.driver.id,
+            primaryDriverName: s.driver.name,
+            teamColor: s.driver.teamColor,
+            description: `PARADA EMERGENCIAL nos boxes para ${s.driver.name} (${s.driver.teamName}): pneus ${prevCompound} esgotados (${prevHealth}%). Equipe calça pneus ${nextCompound} (parada #${s.pitStopsCount}, +${(
+              pitStopLossMs / 1000
+            ).toFixed(1)}s no pit lane).`,
+          });
+        } else if (needsWeatherPit) {
+          events.push({
+            lap,
+            type: "PIT_STOP",
+            severity: "WARNING",
+            primaryDriverId: s.driver.id,
+            primaryDriverName: s.driver.name,
+            teamColor: s.driver.teamColor,
+            description: `BOX CLIMÁTICO: ${s.driver.name} entra nos boxes para calçar pneus ${nextCompound} devido às condições da pista (parada #${s.pitStopsCount}, +${(
+              pitStopLossMs / 1000
+            ).toFixed(1)}s no pit lane).`,
+          });
+        } else {
+          events.push({
+            lap,
+            type: "PIT_STOP",
+            severity: "INFO",
+            primaryDriverId: s.driver.id,
+            primaryDriverName: s.driver.name,
+            teamColor: s.driver.teamColor,
+            description: `Pit stop planejado: ${s.driver.name} (${s.driver.teamName}) para na volta ${lap}, troca pneus ${prevCompound} (${prevHealth}%) por ${nextCompound} novos e retorna à pista (parada #${s.pitStopsCount}, +${(
+              pitStopLossMs / 1000
+            ).toFixed(1)}s no pit lane).`,
+          });
+        }
       }
 
       const computedLapTimeMs = Math.max(
@@ -558,6 +640,7 @@ export function simulateRace(
             driverGainMs +
             compoundDelta +
             wearLossMs +
+            cliffPenaltyMs +
             weatherMismatchMs -
             fuelBurnGainMs +
             lap1Delta +
@@ -745,6 +828,8 @@ export function simulateRace(
         tireHealth: Math.round(s.tireHealth),
         tireAgeLaps: s.tireAgeLaps,
         pitStops: s.pitStopsCount,
+        plannedStops: s.plannedStopsCount,
+        nextPitLap: s.plannedPitLaps.find((pl) => pl > lap),
         inPit: s.inPitThisLap,
         status:
           lap === totalLaps && s.status === "RACING" ? "FINISHED" : s.status,

@@ -45,6 +45,7 @@ model Team {
   developments               TeamDevelopment[]
   standings                  ChampionshipStanding[]
   raceResults                RaceResult[]
+  strategies                 RaceStrategy[]
   createdAt                  DateTime               @default(now())
   updatedAt                  DateTime               @default(now()) @updatedAt
 }
@@ -69,6 +70,7 @@ model Driver {
   raceResults         RaceResult[]
   experienceHistory   ExperienceHistory[]
   standings           ChampionshipStanding[]
+  strategies          RaceStrategy[]
   careerWins          Int                    @default(0)
   careerPodiums       Int                    @default(0)
   careerPoles         Int                    @default(0)
@@ -196,6 +198,7 @@ model Race {
   results            RaceResult[]
   events             RaceEvent[]
   experienceLogs     ExperienceHistory[]
+  strategies         RaceStrategy[]
   createdAt          DateTime            @default(now())
   updatedAt          DateTime            @default(now()) @updatedAt
 
@@ -247,6 +250,25 @@ model RaceEvent {
   description         String
   telemetryJson       String?
   createdAt           DateTime @default(now())
+}
+
+model RaceStrategy {
+  id                 String   @id @default(cuid())
+  raceId             String
+  race               Race     @relation(fields: [raceId], references: [id], onDelete: Cascade)
+  teamId             String
+  team               Team     @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  driverId           String?
+  driver             Driver?  @relation(fields: [driverId], references: [id], onDelete: Cascade)
+  pitStopsCount      Int      @default(3)
+  stintCompoundsJson String   // JSON array: ["MEDIUM", "HARD", "MEDIUM", "SOFT"]
+  plannedPitLapsJson String   // JSON array: [15, 30, 45]
+  riskLevel          String   @default("recomendada") // conservadora | recomendada | arriscada
+  notes              String?
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  @@unique([raceId, teamId])
 }
 
 model ExperienceHistory {

@@ -544,7 +544,7 @@ export function RaceBroadcastPlayer({
                           <th className="py-2 text-right">Intervalo</th>
                           <th className="py-2 text-right">Última Volta</th>
                           <th className="py-2 text-center">Pneu & Desgaste</th>
-                          <th className="py-2 pr-2 text-center">Box</th>
+                          <th className="py-2 pr-2 text-center">Paradas (Real/Plan)</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-motorsport-border/50 font-mono">
@@ -654,8 +654,15 @@ export function RaceBroadcastPlayer({
                                   </div>
                                 </div>
                               </td>
-                              <td className="py-2 pr-2 text-center text-slate-300">
-                                {row.pitStops}
+                              <td className="py-2 pr-2 text-center">
+                                <div className="font-mono text-xs font-bold text-slate-200">
+                                  {row.pitStops} {row.plannedStops ? `/ ${row.plannedStops}` : ""}
+                                </div>
+                                {row.nextPitLap && !isDnf && (
+                                  <div className="text-[9px] text-amber-400 font-mono">
+                                    Janela: V.{row.nextPitLap}
+                                  </div>
+                                )}
                               </td>
                             </tr>
                           );

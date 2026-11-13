@@ -2,12 +2,14 @@ import React from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
-import { isAdminAuthenticated } from "@/lib/session";
+import { getActiveUser, getStaffUser, isAdminAuthenticated } from "@/lib/session";
 import { RaceBroadcastPlayer } from "@/components/RaceBroadcastPlayer";
+import { TireStrategyPlanner } from "@/components/TireStrategyPlanner";
 import { DynamicSection } from "@/components/DynamicSection";
 import { SponsorBannerDisplay } from "@/components/SponsorBannerDisplay";
 import { getSponsors } from "@/lib/sponsors";
-import { LapSnapshot, QualifyingEntry } from "@/engine/types";
+import { LapSnapshot, QualifyingEntry, WeatherCondition } from "@/engine/types";
+import { generateCircuitRecommendations } from "@/engine/strategy-recommender";
 import { ArrowLeft, MapPin, Calendar } from "lucide-react";
 
 export const dynamic = "force-dynamic";
@@ -17,8 +19,7 @@ export default async function RaceDetailPage({
 }: {
   params: { id: string };
 }) {
-  const isAdmin = isAdminAuthenticated();
-  const [race, sponsors] = await Promise.all([
+  const [race, sponsors, staff, activeUser] = await Promise.all([
     prisma.race.findUnique({
       where: { id: params.id },
       include: {
@@ -34,14 +35,82 @@ export default async function RaceDetailPage({
         events: {
           orderBy: [{ lap: "asc" }, { createdAt: "asc" }],
         },
+        strategies: {
+          include: {
+            team: true,
+          },
+        },
       },
     }),
     getSponsors(),
+    getStaffUser(),
+    getActiveUser(),
   ]);
 
   if (!race) {
     notFound();
   }
+
+  const isStaff = !!staff;
+
+  let userTeamInfo: {
+    id: string;
+    name: string;
+    shortName: string;
+    primaryColor: string;
+  } | null = null;
+
+  if (activeUser?.ownedTeam) {
+    userTeamInfo = {
+      id: activeUser.ownedTeam.id,
+      name: activeUser.ownedTeam.name,
+      shortName: activeUser.ownedTeam.shortName,
+      primaryColor: activeUser.ownedTeam.primaryColor,
+    };
+  } else if (activeUser?.driver?.team) {
+    userTeamInfo = {
+      id: activeUser.driver.team.id,
+      name: activeUser.driver.team.name,
+      shortName: activeUser.driver.team.shortName,
+      primaryColor: activeUser.driver.team.primaryColor,
+    };
+  }
+
+  const approvedTeams = isStaff
+    ? await prisma.team.findMany({
+        where: { status: "APPROVED" },
+        select: {
+          id: true,
+          name: true,
+          shortName: true,
+          primaryColor: true,
+        },
+        orderBy: { name: "asc" },
+      })
+    : [];
+
+  const recommendations = generateCircuitRecommendations(
+    race.circuit,
+    (race.weather as WeatherCondition) || "DRY"
+  );
+
+  const parsedStrategies = race.strategies.map((st) => ({
+    id: st.id,
+    teamId: st.teamId,
+    pitStopsCount: st.pitStopsCount as 1 | 2 | 3 | 4,
+    stintCompounds: JSON.parse(st.stintCompoundsJson),
+    plannedPitLaps: JSON.parse(st.plannedPitLapsJson),
+    riskLevel: st.riskLevel as any,
+    updatedAt: st.updatedAt.toISOString(),
+  }));
+
+  const userSavedStrategy = userTeamInfo
+    ? parsedStrategies.find((s) => s.teamId === userTeamInfo?.id) ?? null
+    : null;
+
+  const canEdit =
+    (race.status === "SCHEDULED" || race.status === "QUALIFYING_READY") &&
+    (isStaff || !!userTeamInfo);
 
   const qualifying: QualifyingEntry[] = race.qualyResultsJson
     ? JSON.parse(race.qualyResultsJson)
@@ -164,6 +233,22 @@ export default async function RaceDetailPage({
         compact
       />
 
+      {/* Seção Estratégica: Planejamento de Pneus e Pit Stops (DPM) */}
+      <TireStrategyPlanner
+        raceId={race.id}
+        raceName={race.name}
+        totalLaps={race.circuit.laps}
+        weather={race.weather}
+        tireWearRate={race.circuit.tireWearRate}
+        circuitLengthKm={race.circuit.lengthKm}
+        userTeam={userTeamInfo}
+        approvedTeams={approvedTeams}
+        isAdmin={isStaff}
+        canEdit={canEdit}
+        initialRecommendations={recommendations}
+        initialStrategy={userSavedStrategy}
+      />
+
       {/* Player Interativo de Transmissão Volta a Volta com Carregamento Sob Demanda */}
       <DynamicSection
         section="race_results"
@@ -191,7 +276,7 @@ export default async function RaceDetailPage({
             description: ev.description,
             createdAt: ev.createdAt.toISOString(),
           }))}
-          isAdmin={isAdmin}
+          isAdmin={isStaff}
         />
       </DynamicSection>
     </div>
