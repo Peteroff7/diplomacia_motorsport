@@ -35,8 +35,19 @@ export async function GET(
     ]);
 
     const isAdmin = !!staff;
+    const isOwner = !!activeUser?.ownedTeam;
 
-    // Identifica qual equipe o usuário logado comanda ou pilota
+    if (!isAdmin && !isOwner) {
+      return NextResponse.json(
+        {
+          error:
+            "Acesso restrito. Apenas o dono da escuderia pode acessar o painel de estratégia.",
+        },
+        { status: 403 }
+      );
+    }
+
+    // Identifica exclusivamente a equipe do dono logado
     let userTeamId: string | null = null;
     let userTeamInfo: {
       id: string;
@@ -52,14 +63,6 @@ export async function GET(
         name: activeUser.ownedTeam.name,
         shortName: activeUser.ownedTeam.shortName,
         primaryColor: activeUser.ownedTeam.primaryColor,
-      };
-    } else if (activeUser?.driver?.team) {
-      userTeamId = activeUser.driver.team.id;
-      userTeamInfo = {
-        id: activeUser.driver.team.id,
-        name: activeUser.driver.team.name,
-        shortName: activeUser.driver.team.shortName,
-        primaryColor: activeUser.driver.team.primaryColor,
       };
     }
 
@@ -208,13 +211,12 @@ export async function POST(
 
     const isAdmin = !!staff;
     const isOwner = activeUser?.ownedTeam?.id === teamId;
-    const isDriver = activeUser?.driver?.team?.id === teamId;
 
-    if (!isAdmin && !isOwner && !isDriver) {
+    if (!isAdmin && !isOwner) {
       return NextResponse.json(
         {
           error:
-            "Acesso negado. Apenas o responsável ou piloto da escuderia pode definir a estratégia de corrida.",
+            "Acesso negado. Apenas o dono da escuderia pode definir ou alterar a estratégia de corrida.",
         },
         { status: 403 }
       );
@@ -371,3 +373,4 @@ export async function POST(
     );
   }
 }
+

@@ -1,6 +1,7 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState } from "react";
+import { useRouter } from "next/navigation";
 import {
   TireCompound,
   StrategyRiskLevel,
@@ -58,6 +59,7 @@ interface TireStrategyPlannerProps {
   canEdit: boolean;
   initialRecommendations: CircuitStrategyRecommendations;
   initialStrategy: SavedStrategy | null;
+  allStrategies?: SavedStrategy[];
   onStrategySaved?: () => void;
 }
 
@@ -124,8 +126,11 @@ export function TireStrategyPlanner({
   canEdit,
   initialRecommendations,
   initialStrategy,
+  allStrategies,
   onStrategySaved,
 }: TireStrategyPlannerProps) {
+  const router = useRouter();
+
   // Equipe selecionada para configurar
   const [selectedTeamId, setSelectedTeamId] = useState<string>(
     userTeam?.id || approvedTeams[0]?.id || ""
@@ -152,6 +157,24 @@ export function TireStrategyPlanner({
   const [lastSavedAt, setLastSavedAt] = useState<string | null>(
     initialStrategy?.updatedAt || null
   );
+
+  const handleTeamChange = (newTeamId: string) => {
+    setSelectedTeamId(newTeamId);
+    const existing = allStrategies?.find((s) => s.teamId === newTeamId);
+    if (existing) {
+      setPitStopsCount(existing.pitStopsCount);
+      setStintCompounds([...existing.stintCompounds]);
+      setPlannedPitLaps([...existing.plannedPitLaps]);
+      setLastSavedAt(existing.updatedAt);
+    } else {
+      setPitStopsCount(initialRecommendations.recommended.pitStopsCount);
+      setStintCompounds([...initialRecommendations.recommended.stintCompounds]);
+      setPlannedPitLaps([...initialRecommendations.recommended.plannedPitLaps]);
+      setLastSavedAt(null);
+    }
+    setSaveSuccessMessage("");
+    setSaveErrorMessage("");
+  };
 
   // SimCircuit sintetizado para cálculo local em tempo real
   const circuitMock = {
@@ -265,6 +288,7 @@ export function TireStrategyPlanner({
 
       setSaveSuccessMessage("Estratégia salva com sucesso!");
       setLastSavedAt(new Date().toISOString());
+      router.refresh();
       if (onStrategySaved) onStrategySaved();
     } catch (err: any) {
       setSaveErrorMessage(err.message || "Falha na comunicação com o servidor.");
@@ -310,7 +334,7 @@ export function TireStrategyPlanner({
                 </span>
                 <select
                   value={selectedTeamId}
-                  onChange={(e) => setSelectedTeamId(e.target.value)}
+                  onChange={(e) => handleTeamChange(e.target.value)}
                   className="bg-transparent text-xs font-bold text-white outline-none cursor-pointer"
                 >
                   {approvedTeams.map((t) => (
@@ -402,7 +426,7 @@ export function TireStrategyPlanner({
           {/* Card: Recomendada (Padrão 3 Paradas) */}
           <div className="relative flex flex-col justify-between rounded-2xl border-2 border-emerald-500/40 bg-gradient-to-b from-emerald-950/20 to-motorsport-surface p-5 transition hover:border-emerald-500/70">
             <div className="absolute -top-3 left-4 rounded-full bg-emerald-500 px-2.5 py-0.5 text-[10px] font-black uppercase tracking-wider text-black">
-              ⭐ Recomendada Oficial (3 Paradas)
+              Recomendada Oficial (3 Paradas)
             </div>
             <div>
               <div className="flex items-center justify-between mt-1 mb-2">
@@ -446,7 +470,7 @@ export function TireStrategyPlanner({
           {/* Card: Conservadora (2 Paradas) */}
           <div className="relative flex flex-col justify-between rounded-2xl border border-sky-500/30 bg-gradient-to-b from-sky-950/15 to-motorsport-surface p-5 transition hover:border-sky-500/60">
             <div className="absolute -top-3 left-4 rounded-full bg-sky-500/90 px-2.5 py-0.5 text-[10px] font-black uppercase tracking-wider text-black">
-              🛡️ Conservadora (2 Paradas)
+              Conservadora (2 Paradas)
             </div>
             <div>
               <div className="flex items-center justify-between mt-1 mb-2">
@@ -489,7 +513,7 @@ export function TireStrategyPlanner({
           {/* Card: Agressiva (4 Paradas) */}
           <div className="relative flex flex-col justify-between rounded-2xl border border-red-500/30 bg-gradient-to-b from-red-950/15 to-motorsport-surface p-5 transition hover:border-red-500/60">
             <div className="absolute -top-3 left-4 rounded-full bg-red-500/90 px-2.5 py-0.5 text-[10px] font-black uppercase tracking-wider text-white">
-              ⚡ Agressiva (4 Paradas)
+              Agressiva (4 Paradas)
             </div>
             <div>
               <div className="flex items-center justify-between mt-1 mb-2">
@@ -652,10 +676,10 @@ export function TireStrategyPlanner({
                     disabled={!canEdit}
                     className="w-full rounded-xl border border-motorsport-border bg-[#0B0C12] px-3 py-2 text-xs font-bold text-white outline-none focus:border-motorsport-red"
                   >
-                    <option value="SOFT">🔴 Macio (Soft)</option>
-                    <option value="MEDIUM">🟡 Médio (Medium)</option>
-                    <option value="HARD">⚪ Duro (Hard)</option>
-                    <option value="WET">🔵 Chuva (Wet)</option>
+                    <option value="SOFT">Macio (Soft)</option>
+                    <option value="MEDIUM">Médio (Medium)</option>
+                    <option value="HARD">Duro (Hard)</option>
+                    <option value="WET">Chuva (Wet)</option>
                   </select>
                 </div>
 
@@ -768,7 +792,7 @@ export function TireStrategyPlanner({
               </button>
             ) : (
               <div className="text-xs text-slate-500 italic">
-                Apenas o responsável pela equipe ou piloto titular pode salvar.
+                Apenas o dono da escuderia pode definir ou alterar a estratégia.
               </div>
             )}
           </div>
@@ -806,3 +830,4 @@ export function TireStrategyPlanner({
     </div>
   );
 }
+

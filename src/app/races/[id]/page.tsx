@@ -52,8 +52,11 @@ export default async function RaceDetailPage({
   }
 
   const isStaff = !!staff;
+  const isOwner = !!activeUser?.ownedTeam;
+  // Apenas o dono da escuderia ou administração têm acesso a esta aba/seção
+  const canAccessStrategy = isStaff || isOwner;
 
-  let userTeamInfo: {
+  let ownerTeamInfo: {
     id: string;
     name: string;
     shortName: string;
@@ -61,18 +64,11 @@ export default async function RaceDetailPage({
   } | null = null;
 
   if (activeUser?.ownedTeam) {
-    userTeamInfo = {
+    ownerTeamInfo = {
       id: activeUser.ownedTeam.id,
       name: activeUser.ownedTeam.name,
       shortName: activeUser.ownedTeam.shortName,
       primaryColor: activeUser.ownedTeam.primaryColor,
-    };
-  } else if (activeUser?.driver?.team) {
-    userTeamInfo = {
-      id: activeUser.driver.team.id,
-      name: activeUser.driver.team.name,
-      shortName: activeUser.driver.team.shortName,
-      primaryColor: activeUser.driver.team.primaryColor,
     };
   }
 
@@ -104,13 +100,13 @@ export default async function RaceDetailPage({
     updatedAt: st.updatedAt.toISOString(),
   }));
 
-  const userSavedStrategy = userTeamInfo
-    ? parsedStrategies.find((s) => s.teamId === userTeamInfo?.id) ?? null
+  const userSavedStrategy = ownerTeamInfo
+    ? parsedStrategies.find((s) => s.teamId === ownerTeamInfo?.id) ?? null
     : null;
 
   const canEdit =
     (race.status === "SCHEDULED" || race.status === "QUALIFYING_READY") &&
-    (isStaff || !!userTeamInfo);
+    (isStaff || isOwner);
 
   const qualifying: QualifyingEntry[] = race.qualyResultsJson
     ? JSON.parse(race.qualyResultsJson)
@@ -233,21 +229,24 @@ export default async function RaceDetailPage({
         compact
       />
 
-      {/* Seção Estratégica: Planejamento de Pneus e Pit Stops (DPM) */}
-      <TireStrategyPlanner
-        raceId={race.id}
-        raceName={race.name}
-        totalLaps={race.circuit.laps}
-        weather={race.weather}
-        tireWearRate={race.circuit.tireWearRate}
-        circuitLengthKm={race.circuit.lengthKm}
-        userTeam={userTeamInfo}
-        approvedTeams={approvedTeams}
-        isAdmin={isStaff}
-        canEdit={canEdit}
-        initialRecommendations={recommendations}
-        initialStrategy={userSavedStrategy}
-      />
+      {/* Seção Estratégica: Restrita ao Dono da Escuderia e Administração */}
+      {canAccessStrategy && (
+        <TireStrategyPlanner
+          raceId={race.id}
+          raceName={race.name}
+          totalLaps={race.circuit.laps}
+          weather={race.weather}
+          tireWearRate={race.circuit.tireWearRate}
+          circuitLengthKm={race.circuit.lengthKm}
+          userTeam={ownerTeamInfo}
+          approvedTeams={approvedTeams}
+          isAdmin={isStaff}
+          canEdit={canEdit}
+          initialRecommendations={recommendations}
+          initialStrategy={userSavedStrategy}
+          allStrategies={parsedStrategies}
+        />
+      )}
 
       {/* Player Interativo de Transmissão Volta a Volta com Carregamento Sob Demanda */}
       <DynamicSection
