@@ -53,10 +53,13 @@ export default async function RaceDetailPage({
 
   const isStaff = !!staff;
   const isOwner = !!activeUser?.ownedTeam;
-  // Apenas o dono da escuderia ou administração têm acesso a esta aba/seção
-  const canAccessStrategy = isStaff || isOwner;
+  const isTitularDriver =
+    !!activeUser?.driver?.isTitular && !!activeUser?.driver?.team;
 
-  let ownerTeamInfo: {
+  // Apenas o proprietário, administrador ou piloto titular da equipe têm acesso à aba
+  const canAccessStrategy = isStaff || isOwner || isTitularDriver;
+
+  let userTeamInfo: {
     id: string;
     name: string;
     shortName: string;
@@ -64,11 +67,18 @@ export default async function RaceDetailPage({
   } | null = null;
 
   if (activeUser?.ownedTeam) {
-    ownerTeamInfo = {
+    userTeamInfo = {
       id: activeUser.ownedTeam.id,
       name: activeUser.ownedTeam.name,
       shortName: activeUser.ownedTeam.shortName,
       primaryColor: activeUser.ownedTeam.primaryColor,
+    };
+  } else if (isTitularDriver && activeUser?.driver?.team) {
+    userTeamInfo = {
+      id: activeUser.driver.team.id,
+      name: activeUser.driver.team.name,
+      shortName: activeUser.driver.team.shortName,
+      primaryColor: activeUser.driver.team.primaryColor,
     };
   }
 
@@ -100,13 +110,19 @@ export default async function RaceDetailPage({
     updatedAt: st.updatedAt.toISOString(),
   }));
 
-  const userSavedStrategy = ownerTeamInfo
-    ? parsedStrategies.find((s) => s.teamId === ownerTeamInfo?.id) ?? null
+  const userSavedStrategy = userTeamInfo
+    ? parsedStrategies.find((s) => s.teamId === userTeamInfo?.id) ?? null
     : null;
 
-  const canEdit =
-    (race.status === "SCHEDULED" || race.status === "QUALIFYING_READY") &&
-    (isStaff || isOwner);
+  // Edição estritamente restrita ao proprietário da escuderia e à administração
+  const isRaceOpen =
+    race.status === "SCHEDULED" || race.status === "QUALIFYING_READY";
+  const canEdit = isRaceOpen && (isStaff || isOwner);
+
+  // Proteção de sigilo estratégico: escuderias só recebem sua própria estratégia
+  const visibleStrategies = isStaff
+    ? parsedStrategies
+    : parsedStrategies.filter((s) => s.teamId === userTeamInfo?.id);
 
   const qualifying: QualifyingEntry[] = race.qualyResultsJson
     ? JSON.parse(race.qualyResultsJson)
@@ -229,7 +245,7 @@ export default async function RaceDetailPage({
         compact
       />
 
-      {/* Seção Estratégica: Restrita ao Dono da Escuderia e Administração */}
+      {/* Seção Estratégica: Restrita à Escuderia (Proprietário: Edição / Piloto Titular: Somente Leitura) */}
       {canAccessStrategy && (
         <TireStrategyPlanner
           raceId={race.id}
@@ -238,13 +254,14 @@ export default async function RaceDetailPage({
           weather={race.weather}
           tireWearRate={race.circuit.tireWearRate}
           circuitLengthKm={race.circuit.lengthKm}
-          userTeam={ownerTeamInfo}
+          userTeam={userTeamInfo}
           approvedTeams={approvedTeams}
           isAdmin={isStaff}
           canEdit={canEdit}
+          isTitularDriver={isTitularDriver && !isOwner && !isStaff}
           initialRecommendations={recommendations}
           initialStrategy={userSavedStrategy}
-          allStrategies={parsedStrategies}
+          allStrategies={visibleStrategies}
         />
       )}
 

@@ -36,18 +36,20 @@ export async function GET(
 
     const isAdmin = !!staff;
     const isOwner = !!activeUser?.ownedTeam;
+    const isTitularDriver =
+      !!activeUser?.driver?.isTitular && !!activeUser?.driver?.team;
 
-    if (!isAdmin && !isOwner) {
+    if (!isAdmin && !isOwner && !isTitularDriver) {
       return NextResponse.json(
         {
           error:
-            "Acesso restrito. Apenas o dono da escuderia pode acessar o painel de estratégia.",
+            "Acesso restrito. Apenas o proprietário ou piloto titular da escuderia pode acessar o painel de estratégia da sua equipe.",
         },
         { status: 403 }
       );
     }
 
-    // Identifica exclusivamente a equipe do dono logado
+    // Identifica exclusivamente a equipe da qual o usuário é dono ou piloto titular
     let userTeamId: string | null = null;
     let userTeamInfo: {
       id: string;
@@ -63,6 +65,14 @@ export async function GET(
         name: activeUser.ownedTeam.name,
         shortName: activeUser.ownedTeam.shortName,
         primaryColor: activeUser.ownedTeam.primaryColor,
+      };
+    } else if (isTitularDriver && activeUser?.driver?.team) {
+      userTeamId = activeUser.driver.team.id;
+      userTeamInfo = {
+        id: activeUser.driver.team.id,
+        name: activeUser.driver.team.name,
+        shortName: activeUser.driver.team.shortName,
+        primaryColor: activeUser.driver.team.primaryColor,
       };
     }
 
@@ -121,9 +131,15 @@ export async function GET(
       ? parsedStrategies.find((s) => s.teamId === userTeamId) ?? null
       : null;
 
-    const canEdit =
-      (race.status === "SCHEDULED" || race.status === "QUALIFYING_READY") &&
-      (isAdmin || !!userTeamId);
+    // Modificação é restrita ao dono da escuderia e administradores (pilotos titulares têm somente visualização)
+    const isRaceOpen =
+      race.status === "SCHEDULED" || race.status === "QUALIFYING_READY";
+    const canEdit = isRaceOpen && (isAdmin || isOwner);
+
+    // Proteção de sigilo estratégico: usuários comuns não acessam estratégias de outras equipes
+    const visibleStrategies = isAdmin
+      ? parsedStrategies
+      : parsedStrategies.filter((s) => s.teamId === userTeamId);
 
     // Escuderias aprovadas que competem (para seleção de admin)
     const approvedTeams = isAdmin
@@ -153,10 +169,11 @@ export async function GET(
       recommendations,
       userTeam: userTeamInfo,
       currentStrategy: currentTeamStrategy,
-      allStrategies: parsedStrategies,
+      allStrategies: visibleStrategies,
       approvedTeams,
       canEdit,
       isAdmin,
+      userRole: isAdmin ? "ADMIN" : isOwner ? "OWNER" : "TITULAR_DRIVER",
     });
   } catch (error: any) {
     console.error("Erro na rota GET /api/races/[id]/strategy:", error);
@@ -216,7 +233,7 @@ export async function POST(
       return NextResponse.json(
         {
           error:
-            "Acesso negado. Apenas o dono da escuderia pode definir ou alterar a estratégia de corrida.",
+            "Acesso negado. Pilotos titulares possuem permissão apenas para visualização. A edição da estratégia é exclusiva do proprietário da escuderia.",
         },
         { status: 403 }
       );

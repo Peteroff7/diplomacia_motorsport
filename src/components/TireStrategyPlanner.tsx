@@ -57,6 +57,7 @@ interface TireStrategyPlannerProps {
   approvedTeams: TeamOption[];
   isAdmin: boolean;
   canEdit: boolean;
+  isTitularDriver?: boolean;
   initialRecommendations: CircuitStrategyRecommendations;
   initialStrategy: SavedStrategy | null;
   allStrategies?: SavedStrategy[];
@@ -124,6 +125,7 @@ export function TireStrategyPlanner({
   approvedTeams,
   isAdmin,
   canEdit,
+  isTitularDriver,
   initialRecommendations,
   initialStrategy,
   allStrategies,
@@ -406,6 +408,16 @@ export function TireStrategyPlanner({
             </div>
           </div>
         </div>
+
+        {/* Banner Informativo para Pilotos Titulares (Somente Visualização) */}
+        {isTitularDriver && (
+          <div className="mt-4 rounded-xl border border-sky-500/30 bg-sky-950/25 p-3 text-xs text-sky-200 flex items-center gap-2.5">
+            <Info className="h-4 w-4 shrink-0 text-sky-400" />
+            <span>
+              <strong>Painel do Piloto Titular (Somente Visualização):</strong> Acompanhe a estratégia e janelas de paradas planejadas pelo proprietário da sua escuderia.
+            </span>
+          </div>
+        )}
       </div>
 
       {/* Seção 11: Recomendações Estratégicas Automáticas por Circuito */}
@@ -461,7 +473,8 @@ export function TireStrategyPlanner({
 
             <button
               onClick={() => applyPreset(rec)}
-              className="mt-3 w-full rounded-xl bg-emerald-500/20 py-2 text-xs font-bold uppercase tracking-wider text-emerald-300 hover:bg-emerald-500/30 transition border border-emerald-500/30"
+              disabled={!canEdit}
+              className="mt-3 w-full rounded-xl bg-emerald-500/20 py-2 text-xs font-bold uppercase tracking-wider text-emerald-300 hover:bg-emerald-500/30 transition border border-emerald-500/30 disabled:opacity-40 disabled:cursor-not-allowed"
             >
               Aplicar Recomendada
             </button>
@@ -504,7 +517,8 @@ export function TireStrategyPlanner({
 
             <button
               onClick={() => applyPreset(cons)}
-              className="mt-3 w-full rounded-xl bg-sky-500/20 py-2 text-xs font-bold uppercase tracking-wider text-sky-300 hover:bg-sky-500/30 transition border border-sky-500/30"
+              disabled={!canEdit}
+              className="mt-3 w-full rounded-xl bg-sky-500/20 py-2 text-xs font-bold uppercase tracking-wider text-sky-300 hover:bg-sky-500/30 transition border border-sky-500/30 disabled:opacity-40 disabled:cursor-not-allowed"
             >
               Aplicar Conservadora
             </button>
@@ -547,7 +561,8 @@ export function TireStrategyPlanner({
 
             <button
               onClick={() => applyPreset(agg)}
-              className="mt-3 w-full rounded-xl bg-red-500/20 py-2 text-xs font-bold uppercase tracking-wider text-red-300 hover:bg-red-500/30 transition border border-red-500/30"
+              disabled={!canEdit}
+              className="mt-3 w-full rounded-xl bg-red-500/20 py-2 text-xs font-bold uppercase tracking-wider text-red-300 hover:bg-red-500/30 transition border border-red-500/30 disabled:opacity-40 disabled:cursor-not-allowed"
             >
               Aplicar Agressiva
             </button>
@@ -573,8 +588,9 @@ export function TireStrategyPlanner({
               <button
                 key={count}
                 type="button"
+                disabled={!canEdit}
                 onClick={() => handleStopsCountChange(count)}
-                className={`rounded-lg px-3 py-1.5 text-xs font-bold transition ${
+                className={`rounded-lg px-3 py-1.5 text-xs font-bold transition disabled:opacity-40 disabled:cursor-not-allowed ${
                   pitStopsCount === count
                     ? "bg-motorsport-red text-white shadow-md"
                     : "text-slate-400 hover:text-white"

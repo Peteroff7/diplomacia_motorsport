@@ -319,7 +319,56 @@ export function buildStrategyPlan(
 }
 
 /**
- * Gera recomendações estratégicas automáticas por circuito (Seção 11)
+ * Distribui as voltas dos trechos dinamicamente com base na durabilidade física de cada composto
+ */
+export function allocateStintLaps(
+  totalLaps: number,
+  compounds: TireCompound[]
+): number[] {
+  const S = compounds.length - 1;
+  if (S <= 0) return [];
+
+  // Durabilidade relativa: inversamente proporcional ao multiplicador de desgaste do composto
+  const durabilities = compounds.map((c) => 1 / (COMPOUND_WEAR_MULT[c] || 1.0));
+  const totalDurability = durabilities.reduce((sum, d) => sum + d, 0);
+
+  const lapsPerStint = durabilities.map((d) =>
+    Math.max(3, Math.round((totalLaps * d) / totalDurability))
+  );
+
+  // Ajusta discrepâncias de arredondamento no stint de maior capacidade
+  let sumLaps = lapsPerStint.reduce((a, b) => a + b, 0);
+  let diff = totalLaps - sumLaps;
+
+  let maxIdx = 0;
+  for (let i = 1; i < lapsPerStint.length; i++) {
+    if (lapsPerStint[i] > lapsPerStint[maxIdx]) maxIdx = i;
+  }
+  lapsPerStint[maxIdx] += diff;
+
+  // Garante que nenhum trecho tenha menos de 3 voltas
+  for (let i = 0; i < lapsPerStint.length; i++) {
+    if (lapsPerStint[i] < 3) {
+      const need = 3 - lapsPerStint[i];
+      lapsPerStint[i] = 3;
+      lapsPerStint[maxIdx] -= need;
+    }
+  }
+
+  // Gera paradas cumulativas
+  const plannedPitLaps: number[] = [];
+  let currentLap = 0;
+  for (let i = 0; i < S; i++) {
+    currentLap += lapsPerStint[i];
+    plannedPitLaps.push(currentLap);
+  }
+
+  return plannedPitLaps;
+}
+
+/**
+ * Gera recomendações estratégicas dinamicamente de acordo com as características da corrida:
+ * distância, número de voltas, desgaste esperado, compostos disponíveis, tempo de pit lane (~21.2s) e clima.
  */
 export function generateCircuitRecommendations(
   circuit: SimCircuit,
@@ -327,119 +376,211 @@ export function generateCircuitRecommendations(
 ): CircuitStrategyRecommendations {
   const totalLaps = circuit.laps;
   const isWet = weather === "LIGHT_RAIN" || weather === "HEAVY_RAIN";
+  const wearRate = circuit.tireWearRate;
 
   const wearSeverity =
-    circuit.tireWearRate >= 75
+    wearRate >= 75
       ? "EXTREMO"
-      : circuit.tireWearRate >= 60
+      : wearRate >= 60
       ? "ELEVADO"
-      : circuit.tireWearRate >= 45
+      : wearRate >= 45
       ? "MÉDIO"
       : "BAIXO";
 
-  // 1. ESTRATÉGIA RECOMENDADA (Referência Oficial da DPM: 3 paradas)
-  let recCompounds: TireCompound[];
-  let recPitLaps: number[];
+  // Otimizador dinâmico para uma quantidade de paradas
+  function getBestPlanForStops(stops: 1 | 2 | 3 | 4): {
+    plan: StrategyPlan;
+    minHealth: number;
+  } {
+    let candidateSequences: TireCompound[][];
 
-  if (isWet) {
-    recCompounds = ["WET", "WET", "WET", "WET"];
-    recPitLaps = [
-      Math.round(totalLaps * 0.25),
-      Math.round(totalLaps * 0.5),
-      Math.round(totalLaps * 0.75),
-    ];
-  } else if (circuit.tireWearRate >= 60) {
-    // Circuito abrasivo: Medium na largada, stints centrais com Hard e final com Soft
-    recCompounds = ["MEDIUM", "HARD", "MEDIUM", "SOFT"];
-    recPitLaps = [
-      Math.round(totalLaps * 0.24),
-      Math.round(totalLaps * 0.52),
-      Math.round(totalLaps * 0.76),
-    ];
-  } else {
-    // Circuito de desgaste moderado
-    recCompounds = ["SOFT", "MEDIUM", "HARD", "SOFT"];
-    recPitLaps = [
-      Math.round(totalLaps * 0.22),
-      Math.round(totalLaps * 0.48),
-      Math.round(totalLaps * 0.74),
-    ];
+    if (isWet) {
+      const wetSequence: TireCompound[] = Array(stops + 1).fill("WET");
+      candidateSequences = [wetSequence];
+    } else {
+      if (stops === 1) {
+        candidateSequences = [
+          ["MEDIUM", "HARD"],
+          ["HARD", "MEDIUM"],
+          ["SOFT", "HARD"],
+          ["HARD", "SOFT"],
+          ["HARD", "HARD"],
+          ["MEDIUM", "MEDIUM"],
+        ];
+      } else if (stops === 2) {
+        if (wearRate >= 65) {
+          candidateSequences = [
+            ["HARD", "HARD", "MEDIUM"],
+            ["MEDIUM", "HARD", "HARD"],
+            ["HARD", "MEDIUM", "HARD"],
+            ["MEDIUM", "HARD", "MEDIUM"],
+          ];
+        } else {
+          candidateSequences = [
+            ["MEDIUM", "HARD", "MEDIUM"],
+            ["SOFT", "HARD", "MEDIUM"],
+            ["MEDIUM", "MEDIUM", "HARD"],
+            ["HARD", "MEDIUM", "SOFT"],
+            ["SOFT", "MEDIUM", "HARD"],
+          ];
+        }
+      } else if (stops === 3) {
+        if (wearRate >= 65) {
+          candidateSequences = [
+            ["MEDIUM", "HARD", "MEDIUM", "SOFT"],
+            ["HARD", "MEDIUM", "HARD", "SOFT"],
+            ["MEDIUM", "HARD", "HARD", "MEDIUM"],
+            ["SOFT", "HARD", "MEDIUM", "SOFT"],
+          ];
+        } else {
+          candidateSequences = [
+            ["SOFT", "MEDIUM", "HARD", "SOFT"],
+            ["MEDIUM", "HARD", "MEDIUM", "SOFT"],
+            ["SOFT", "MEDIUM", "MEDIUM", "SOFT"],
+            ["SOFT", "HARD", "SOFT", "SOFT"],
+          ];
+        }
+      } else {
+        // 4 paradas
+        if (wearRate >= 65) {
+          candidateSequences = [
+            ["SOFT", "MEDIUM", "HARD", "MEDIUM", "SOFT"],
+            ["MEDIUM", "HARD", "MEDIUM", "SOFT", "SOFT"],
+            ["SOFT", "MEDIUM", "MEDIUM", "SOFT", "SOFT"],
+          ];
+        } else {
+          candidateSequences = [
+            ["SOFT", "SOFT", "MEDIUM", "SOFT", "SOFT"],
+            ["SOFT", "MEDIUM", "SOFT", "SOFT", "SOFT"],
+            ["MEDIUM", "SOFT", "SOFT", "SOFT", "SOFT"],
+          ];
+        }
+      }
+    }
+
+    let bestCandidateScore = Infinity;
+    let bestCandidateCompounds: TireCompound[] = candidateSequences[0];
+    let bestCandidatePitLaps: number[] = [];
+
+    for (const comps of candidateSequences) {
+      const pitLaps = allocateStintLaps(totalLaps, comps);
+      const estimatedTime = estimateStrategyTotalTime(
+        circuit,
+        comps,
+        pitLaps,
+        weather
+      );
+
+      // Penalidade física se algum stint atingir cliff perigoso (< 20% de saúde restante)
+      const stints = evaluateStints(circuit, comps, pitLaps);
+      const minHealth = Math.min(...stints.map((s) => s.endingHealthPercent));
+      const penalty = minHealth < 20 ? (20 - minHealth) * 25000 : 0;
+      const score = estimatedTime + penalty;
+
+      if (score < bestCandidateScore) {
+        bestCandidateScore = score;
+        bestCandidateCompounds = comps;
+        bestCandidatePitLaps = pitLaps;
+      }
+    }
+
+    const planStints = evaluateStints(
+      circuit,
+      bestCandidateCompounds,
+      bestCandidatePitLaps
+    );
+    const minH = Math.min(...planStints.map((s) => s.endingHealthPercent));
+    const estimatedTotalTimeMs = estimateStrategyTotalTime(
+      circuit,
+      bestCandidateCompounds,
+      bestCandidatePitLaps,
+      weather
+    );
+
+    return {
+      plan: {
+        pitStopsCount: stops,
+        startCompound: bestCandidateCompounds[0],
+        stintCompounds: bestCandidateCompounds,
+        plannedPitLaps: bestCandidatePitLaps,
+        riskLevel:
+          stops === 1 || minH < 20
+            ? "arriscada"
+            : stops === 2
+            ? "conservadora"
+            : "recomendada",
+        justification: "",
+        estimatedTotalTimeMs,
+        formattedTotalTime: formatEstimatedTime(estimatedTotalTimeMs),
+        stints: planStints,
+        warnings: [],
+      },
+      minHealth: minH,
+    };
   }
 
-  const recommendedJustification = isWet
-    ? `Pista molhada em ${circuit.name}: estratégia recomendada de 3 paradas mantendo pneus de chuva (WET) com janelas regulares para evitar aquaplanagem e perda de drenagem.`
-    : `Circuito ${circuit.name} com desgaste ${wearSeverity.toLowerCase()} (${circuit.tireWearRate}/100): a estratégia padrão de 3 paradas (4 stints) garante equilíbrio ideal entre tempo de pit lane e pneus sempre operando em janela ótima de aderência.`;
+  // Gera planos otimizados especificamente para as métricas da pista
+  const opt1 = getBestPlanForStops(1);
+  const opt2 = getBestPlanForStops(2);
+  const opt3 = getBestPlanForStops(3);
+  const opt4 = getBestPlanForStops(4);
 
-  const recommended = buildStrategyPlan(
-    circuit,
-    3,
-    recCompounds,
-    recPitLaps,
-    weather,
-    recommendedJustification
-  );
+  // Determina as 3 vertentes de acordo com extensão, severidade e degradação física
+  let recommendedStops: 1 | 2 | 3 | 4 = 3;
+  let conservativeStops: 1 | 2 | 3 | 4 = 2;
+  let aggressiveStops: 1 | 2 | 3 | 4 = 4;
 
-  // 2. ESTRATÉGIA CONSERVADORA (2 paradas)
-  let consCompounds: TireCompound[];
-  let consPitLaps: number[];
-
-  if (isWet) {
-    consCompounds = ["WET", "WET", "WET"];
-    consPitLaps = [
-      Math.round(totalLaps * 0.35),
-      Math.round(totalLaps * 0.68),
-    ];
-  } else {
-    consCompounds = ["HARD", "HARD", "MEDIUM"];
-    consPitLaps = [
-      Math.round(totalLaps * 0.35),
-      Math.round(totalLaps * 0.68),
-    ];
+  if (wearRate < 42 && totalLaps <= 32) {
+    // Prova curta e baixo desgaste: 2 paradas se torna a recomendação ideal
+    if (
+      opt2.plan.estimatedTotalTimeMs <= opt3.plan.estimatedTotalTimeMs &&
+      opt2.minHealth >= 35
+    ) {
+      recommendedStops = 2;
+      conservativeStops = 1;
+      aggressiveStops = 3;
+    }
+  } else if (wearRate >= 76) {
+    // Desgaste extremo: 3 paradas é o mínimo seguro, 4 paradas vira agressiva
+    recommendedStops = 3;
+    conservativeStops = 2;
+    aggressiveStops = 4;
   }
 
-  const conservativeJustification = `Alternativa conservadora de 2 paradas: economiza ~21.2s de pit lane ao realizar uma parada a menos, utilizando compostos de alta resistência. Exige alto gerenciamento do piloto nas voltas finais de cada stint.`;
+  const plansMap: Record<1 | 2 | 3 | 4, { plan: StrategyPlan; minHealth: number }> = {
+    1: opt1,
+    2: opt2,
+    3: opt3,
+    4: opt4,
+  };
 
-  const conservative = buildStrategyPlan(
-    circuit,
-    2,
-    consCompounds,
-    consPitLaps,
-    weather,
-    conservativeJustification
-  );
+  const recRaw = plansMap[recommendedStops];
+  const consRaw = plansMap[conservativeStops];
+  const aggRaw = plansMap[aggressiveStops];
 
-  // 3. ESTRATÉGIA AGRESSIVA (4 paradas ou uso intenso de Macios)
-  let aggCompounds: TireCompound[];
-  let aggPitLaps: number[];
+  const recommendedPlan: StrategyPlan = {
+    ...recRaw.plan,
+    riskLevel: "recomendada",
+    justification: isWet
+      ? `Pista molhada em ${circuit.name}: estratégia calculada de ${recRaw.plan.pitStopsCount} paradas com compostos de chuva (WET), sincronizada para drenagem máxima e prevenção de aquaplanagem.`
+      : `Recomendação técnica calculada para ${circuit.name} (${circuit.laps} voltas, desgaste ${wearSeverity.toLowerCase()} de ${wearRate}/100): ${recRaw.plan.pitStopsCount} paradas (${recRaw.plan.formattedTotalTime}). Janelas ajustadas à durabilidade física dos compostos para manter o carro em aderência ótima sem risco de colapso de pneus.`,
+  };
 
-  if (isWet) {
-    aggCompounds = ["WET", "WET", "WET", "WET", "WET"];
-    aggPitLaps = [
-      Math.round(totalLaps * 0.2),
-      Math.round(totalLaps * 0.4),
-      Math.round(totalLaps * 0.6),
-      Math.round(totalLaps * 0.8),
-    ];
-  } else {
-    aggCompounds = ["SOFT", "SOFT", "MEDIUM", "SOFT", "SOFT"];
-    aggPitLaps = [
-      Math.round(totalLaps * 0.18),
-      Math.round(totalLaps * 0.38),
-      Math.round(totalLaps * 0.58),
-      Math.round(totalLaps * 0.78),
-    ];
-  }
+  const conservativePlan: StrategyPlan = {
+    ...consRaw.plan,
+    riskLevel: "conservadora",
+    justification: isWet
+      ? `Alternativa conservadora de ${consRaw.plan.pitStopsCount} paradas em pista molhada: prioriza posição de pista reduzindo tempo de pit lane (~21.2s).`
+      : `Alternativa conservadora calculada de ${consRaw.plan.pitStopsCount} parada${consRaw.plan.pitStopsCount > 1 ? "s" : ""} (${consRaw.plan.formattedTotalTime}): economiza tempo nos boxes priorizando compostos de alta resistência. Exige controle de desgaste pelo piloto (${consRaw.minHealth.toFixed(1)}% de saúde estimada no stint mais exigente).`,
+  };
 
-  const aggressiveJustification = `Alternativa agressiva de 4 paradas: explora ao máximo os pneus Macios (-0.42s/volta) em stints curtos e velozes. Requer ritmo de classificação constante para compensar o tempo extra nos boxes.`;
-
-  const aggressive = buildStrategyPlan(
-    circuit,
-    4,
-    aggCompounds,
-    aggPitLaps,
-    weather,
-    aggressiveJustification
-  );
+  const aggressivePlan: StrategyPlan = {
+    ...aggRaw.plan,
+    riskLevel: "arriscada",
+    justification: isWet
+      ? `Alternativa agressiva de ${aggRaw.plan.pitStopsCount} paradas: mais trocas para manter pneus WET sempre novos e com máxima profundidade de sulco.`
+      : `Alternativa agressiva calculada de ${aggRaw.plan.pitStopsCount} paradas (${aggRaw.plan.formattedTotalTime}): explora compostos mais macios em trechos curtos de ritmo de classificação. Requer ritmo em ar limpo para compensar as paradas adicionais.`,
+  };
 
   return {
     circuitId: circuit.id,
@@ -447,9 +588,9 @@ export function generateCircuitRecommendations(
     laps: totalLaps,
     weather,
     trackWearSeverity: wearSeverity,
-    recommended,
-    conservative,
-    aggressive,
+    recommended: recommendedPlan,
+    conservative: conservativePlan,
+    aggressive: aggressivePlan,
   };
 }
 

@@ -546,8 +546,13 @@ export function simulateRace(
 
       // 3. Decisão de Pit Stop
       const isPlannedPit = s.plannedPitLaps.includes(lap);
-      const needsEmergencyTirePit =
-        lap < totalLaps - 1 && s.tireHealth <= 12;
+      const nextScheduledPit = s.plannedPitLaps.find((pl) => pl > lap);
+      const isCriticalWear = lap < totalLaps - 1 && s.tireHealth <= 16;
+      // Antecipação emergencial: quando o desgaste atinge nível crítico antes da parada planejada
+      const isAnticipatedEmergency = isCriticalWear && !!nextScheduledPit;
+      // Parada emergencial não planejada: quando os stints planejados já acabaram mas o pneu colapsou
+      const isUnscheduledEmergency = isCriticalWear && !nextScheduledPit && !isPlannedPit;
+      const needsEmergencyTirePit = isAnticipatedEmergency || isUnscheduledEmergency;
       const needsWeatherPit =
         lap < totalLaps - 2 &&
         ((isTrackWet && s.tireCompound !== "WET") ||
@@ -590,9 +595,9 @@ export function simulateRace(
         s.tireAgeLaps = 0;
         s.compoundHistory.push(nextCompound);
         // Remove paradas planejadas próximas para não parar 2 voltas seguidas
-        s.plannedPitLaps = s.plannedPitLaps.filter((pl) => pl > lap + 4);
+        s.plannedPitLaps = s.plannedPitLaps.filter((pl) => pl > lap + 5);
 
-        if (needsEmergencyTirePit) {
+        if (isAnticipatedEmergency) {
           events.push({
             lap,
             type: "PIT_STOP",
@@ -600,7 +605,19 @@ export function simulateRace(
             primaryDriverId: s.driver.id,
             primaryDriverName: s.driver.name,
             teamColor: s.driver.teamColor,
-            description: `PARADA EMERGENCIAL nos boxes para ${s.driver.name} (${s.driver.teamName}): pneus ${prevCompound} esgotados (${prevHealth}%). Equipe calça pneus ${nextCompound} (parada #${s.pitStopsCount}, +${(
+            description: `PARADA EMERGENCIAL ANTECIPADA: Desgaste crítico dos pneus (${prevHealth}% na volta ${lap}). A equipe antecipa a parada de ${s.driver.name} (${s.driver.teamName}) prevista para a volta ${nextScheduledPit}, calçando pneus ${nextCompound} (parada #${s.pitStopsCount}, +${(
+              pitStopLossMs / 1000
+            ).toFixed(1)}s no pit lane).`,
+          });
+        } else if (isUnscheduledEmergency) {
+          events.push({
+            lap,
+            type: "PIT_STOP",
+            severity: "WARNING",
+            primaryDriverId: s.driver.id,
+            primaryDriverName: s.driver.name,
+            teamColor: s.driver.teamColor,
+            description: `PARADA EMERGENCIAL EXTRA: Pneus esgotados (${prevHealth}% na volta ${lap}). ${s.driver.name} (${s.driver.teamName}) vai aos boxes para troca imprevista por pneus ${nextCompound} (parada #${s.pitStopsCount}, +${(
               pitStopLossMs / 1000
             ).toFixed(1)}s no pit lane).`,
           });
