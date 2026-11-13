@@ -95,10 +95,33 @@ export default async function RaceDetailPage({
       })
     : [];
 
+  const teamRecord = userTeamInfo?.id
+    ? await prisma.team.findUnique({
+        where: { id: userTeamInfo.id },
+        select: { mechanicsLevel: true, teamLevel: true },
+      })
+    : null;
+
+  const mechanicsLevel = teamRecord?.mechanicsLevel ?? 1;
+  const teamLevel = teamRecord?.teamLevel ?? 1;
+
   const recommendations = generateCircuitRecommendations(
     race.circuit,
-    (race.weather as WeatherCondition) || "DRY"
+    (race.weather as WeatherCondition) || "DRY",
+    mechanicsLevel,
+    teamLevel
   );
+
+  // Regra Obrigatória (Seção 3): Escuderias com nível < 5 NÃO recebem estimativa de tempo médio por volta
+  if (teamLevel < 5) {
+    recommendations.hasUnlockedLapTimeEstimate = false;
+    recommendations.recommended.estimatedAvgLapTimeMs = null;
+    recommendations.recommended.formattedAvgLapTime = null;
+    recommendations.conservative.estimatedAvgLapTimeMs = null;
+    recommendations.conservative.formattedAvgLapTime = null;
+    recommendations.aggressive.estimatedAvgLapTimeMs = null;
+    recommendations.aggressive.formattedAvgLapTime = null;
+  }
 
   const parsedStrategies = race.strategies.map((st) => ({
     id: st.id,
@@ -259,6 +282,8 @@ export default async function RaceDetailPage({
           isAdmin={isStaff}
           canEdit={canEdit}
           isTitularDriver={isTitularDriver && !isOwner && !isStaff}
+          mechanicsLevel={mechanicsLevel}
+          teamLevel={teamLevel}
           initialRecommendations={recommendations}
           initialStrategy={userSavedStrategy}
           allStrategies={visibleStrategies}

@@ -189,6 +189,8 @@ export interface RaceSimulationInput {
   drivers: SimDriver[];
   carsByTeamId: Record<string, SimCar>;
   strategiesByTeamId?: Record<string, TeamTireStrategy>;
+  mechanicsLevelByTeamId?: Record<string, number>;
+  teamLevelByTeamId?: Record<string, number>;
 }
 
 export interface RaceSimulationOutput {

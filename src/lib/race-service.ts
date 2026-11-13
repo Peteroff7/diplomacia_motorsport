@@ -117,6 +117,13 @@ async function buildSimulationInput(raceId: string): Promise<RaceSimulationInput
     }
   }
 
+  const mechanicsLevelByTeamId: Record<string, number> = {};
+  const teamLevelByTeamId: Record<string, number> = {};
+  for (const team of eligibleTeams) {
+    mechanicsLevelByTeamId[team.id] = team.mechanicsLevel ?? 1;
+    teamLevelByTeamId[team.id] = team.teamLevel ?? 1;
+  }
+
   return {
     raceId: race.id,
     raceName: race.name,
@@ -141,6 +148,8 @@ async function buildSimulationInput(raceId: string): Promise<RaceSimulationInput
     drivers: simDrivers,
     carsByTeamId,
     strategiesByTeamId,
+    mechanicsLevelByTeamId,
+    teamLevelByTeamId,
   };
 }
 

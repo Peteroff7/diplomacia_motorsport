@@ -2,6 +2,7 @@ import {
   calculateRaceExperience,
   getPointsForPosition,
 } from "./progression";
+import { calculatePitStopLossMs } from "./team-progression";
 import { SeededRandom } from "./prng";
 import {
   LapDriverSnapshot,
@@ -23,16 +24,16 @@ export function computeCarTrackPerformance(
   car: SimCar,
   circuit: SimCircuit
 ): number {
-  const totalW =
-    circuit.weightAero +
-    circuit.weightEngine +
-    circuit.weightTires +
-    circuit.weightChassis || 1;
+  const wAero = circuit.weightAero ?? 0.25;
+  const wEngine = circuit.weightEngine ?? 0.25;
+  const wTires = circuit.weightTires ?? 0.25;
+  const wChassis = circuit.weightChassis ?? 0.25;
+  const totalW = wAero + wEngine + wTires + wChassis || 1;
   return (
-    (car.aerodynamics * circuit.weightAero +
-      car.engine * circuit.weightEngine +
-      car.tires * circuit.weightTires +
-      car.chassis * circuit.weightChassis) /
+    (car.aerodynamics * wAero +
+      car.engine * wEngine +
+      car.tires * wTires +
+      car.chassis * wChassis) /
     totalW
   );
 }
@@ -568,9 +569,17 @@ export function simulateRace(
         const prevCompound = s.tireCompound;
         const prevHealth = Math.round(s.tireHealth);
 
-        // Tempo de parada nos boxes: ~21.2s ± variação da equipe
+        // Tempo de parada nos boxes ajustado pelo nível dos mecânicos da escuderia
+        const mechanicsLevel =
+          input.mechanicsLevelByTeamId?.[s.driver.teamId] ?? 1;
+        const basePitLoss = calculatePitStopLossMs(
+          mechanicsLevel,
+          s.car.chassis
+        );
+        // Dispersão estocástica: mecânicos de maior nível são mais consistentes
+        const varianceMax = Math.max(120, 420 - (mechanicsLevel - 1) * 32);
         pitStopLossMs = Math.round(
-          21200 - (s.car.chassis - 60) * 18 + rng.range(-380, 1450)
+          basePitLoss + rng.range(-180, varianceMax)
         );
 
         let nextCompound: TireCompound = "MEDIUM";

@@ -38,31 +38,15 @@ export default async function GaragePage() {
     );
   }
 
-  // 2. Exigir que o jogador logado seja proprietário de uma escuderia
-  if (!activeUser.ownedTeam) {
-    return (
-      <div className="rounded-2xl border border-motorsport-border bg-motorsport-surface p-10 text-center">
-        <Shield className="mx-auto mb-3 h-10 w-10 text-motorsport-red" />
-        <h2 className="font-display text-lg font-bold uppercase text-white">
-          Você Ainda Não Possui uma Escuderia
-        </h2>
-        <p className="mx-auto mt-2 max-w-lg text-xs text-slate-400">
-          Olá, <strong className="text-white">{activeUser.name}</strong>! Apenas
-          o proprietário de uma escuderia homologada pode acessar o painel da
-          Garagem para contratar pilotos e desenvolver o carro.
-        </p>
-        <Link
-          href="/teams"
-          className="mt-5 inline-block rounded-xl bg-motorsport-red px-5 py-2.5 text-xs font-bold uppercase text-white hover:bg-red-700"
-        >
-          Solicitar Criação de Escuderia
-        </Link>
-      </div>
-    );
-  }
+  // 2. Identificação de permissão e escuderia vinculada
+  const isStaff = activeUser.role === "ADMIN";
+  const isOwner =
+    !!activeUser.ownedTeam && activeUser.ownedTeam.status === "APPROVED";
+  const isTitularDriver =
+    !!activeUser.driver?.team && activeUser.driver.team.status === "APPROVED";
 
-  // 3. Se o jogador tem uma solicitação de escuderia que ainda não foi aprovada
-  if (activeUser.ownedTeam.status !== "APPROVED") {
+  // Se o proprietário tem solicitação não aprovada
+  if (activeUser.ownedTeam && activeUser.ownedTeam.status !== "APPROVED") {
     const st = activeUser.ownedTeam.status;
     return (
       <div className="rounded-2xl border border-motorsport-border bg-motorsport-surface p-10 text-center">
@@ -93,7 +77,56 @@ export default async function GaragePage() {
     );
   }
 
-  const targetTeamId = activeUser.ownedTeam.id;
+  // Se o usuário não é dono, nem piloto de equipe aprovada, nem admin
+  if (!isOwner && !isTitularDriver && !isStaff) {
+    return (
+      <div className="rounded-2xl border border-motorsport-border bg-motorsport-surface p-10 text-center">
+        <Shield className="mx-auto mb-3 h-10 w-10 text-motorsport-red" />
+        <h2 className="font-display text-lg font-bold uppercase text-white">
+          Você Ainda Não Possui uma Escuderia
+        </h2>
+        <p className="mx-auto mt-2 max-w-lg text-xs text-slate-400">
+          Olá, <strong className="text-white">{activeUser.name}</strong>! O
+          painel da Garagem e Boxes é reservado aos membros de escuderias
+          homologadas. Solicite a criação da sua escuderia ou ingresse como
+          piloto em uma equipe existente.
+        </p>
+        <Link
+          href="/teams"
+          className="mt-5 inline-block rounded-xl bg-motorsport-red px-5 py-2.5 text-xs font-bold uppercase text-white hover:bg-red-700"
+        >
+          Explorar Escuderias do Campeonato
+        </Link>
+      </div>
+    );
+  }
+
+  let targetTeamId: string | null = null;
+  let canInvest = false;
+
+  if (isOwner && activeUser.ownedTeam) {
+    targetTeamId = activeUser.ownedTeam.id;
+    canInvest = true;
+  } else if (isStaff) {
+    targetTeamId =
+      activeUser.ownedTeam?.id ||
+      (await prisma.team.findFirst({ where: { status: "APPROVED" } }))?.id ||
+      null;
+    canInvest = true;
+  } else if (isTitularDriver && activeUser.driver?.team) {
+    targetTeamId = activeUser.driver.team.id;
+    canInvest = false; // Pilotos titulares têm somente visualização
+  }
+
+  if (!targetTeamId) {
+    return (
+      <div className="rounded-2xl border border-motorsport-border bg-motorsport-surface p-10 text-center">
+        <p className="text-xs text-slate-400">
+          Nenhuma escuderia homologada disponível no momento.
+        </p>
+      </div>
+    );
+  }
 
   const team = await prisma.team.findUnique({
     where: { id: targetTeamId },
@@ -109,6 +142,10 @@ export default async function GaragePage() {
         orderBy: { createdAt: "desc" },
         take: 15,
       },
+      boxInvestments: {
+        orderBy: { createdAt: "desc" },
+        take: 25,
+      },
     },
   });
 
@@ -118,11 +155,25 @@ export default async function GaragePage() {
     include: { attributes: true },
   });
 
-  if (!team || !team.cars[0]) {
+  if (!team) {
     return null;
   }
 
-  const car = team.cars[0];
+  let car = team.cars[0];
+  if (!car) {
+    car = await prisma.car.create({
+      data: {
+        teamId: team.id,
+        seasonId: activeSeason?.id ?? "season-1",
+        modelName: team.requestedCarModel || "STD-26",
+        aerodynamics: 60,
+        engine: 60,
+        tires: 60,
+        chassis: 60,
+        overall: 60,
+      },
+    });
+  }
 
   return (
     <DynamicSection
@@ -141,6 +192,20 @@ export default async function GaragePage() {
           logoUrl: team.logoUrl,
           budget: team.budget,
         }}
+        mechanicsLevel={team.mechanicsLevel ?? 1}
+        teamLevel={team.teamLevel ?? 1}
+        canInvest={canInvest}
+        isDriver={!canInvest && isTitularDriver}
+        boxInvestments={team.boxInvestments.map((inv) => ({
+          id: inv.id,
+          category: inv.category,
+          previousLevel: inv.previousLevel,
+          newLevel: inv.newLevel,
+          cost: inv.cost,
+          benefit: inv.benefit,
+          notes: inv.notes,
+          createdAt: inv.createdAt.toISOString(),
+        }))}
         car={{
           id: car.id,
           modelName: car.modelName,

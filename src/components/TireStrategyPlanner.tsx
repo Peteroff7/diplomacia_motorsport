@@ -14,6 +14,7 @@ import {
   classifyStrategy,
   estimateStrategyTotalTime,
   formatEstimatedTime,
+  formatEstimatedLapTime,
 } from "@/engine/strategy-recommender";
 import {
   ShieldAlert,
@@ -27,6 +28,7 @@ import {
   HelpCircle,
   RefreshCw,
   Info,
+  Lock,
 } from "lucide-react";
 
 interface TeamOption {
@@ -58,6 +60,8 @@ interface TireStrategyPlannerProps {
   isAdmin: boolean;
   canEdit: boolean;
   isTitularDriver?: boolean;
+  mechanicsLevel?: number;
+  teamLevel?: number;
   initialRecommendations: CircuitStrategyRecommendations;
   initialStrategy: SavedStrategy | null;
   allStrategies?: SavedStrategy[];
@@ -126,6 +130,8 @@ export function TireStrategyPlanner({
   isAdmin,
   canEdit,
   isTitularDriver,
+  mechanicsLevel = 1,
+  teamLevel = 1,
   initialRecommendations,
   initialStrategy,
   allStrategies,
@@ -435,19 +441,33 @@ export function TireStrategyPlanner({
         </div>
 
         <div className="grid gap-4 md:grid-cols-3">
-          {/* Card: Recomendada (Padrão 3 Paradas) */}
+          {/* Card: Recomendada */}
           <div className="relative flex flex-col justify-between rounded-2xl border-2 border-emerald-500/40 bg-gradient-to-b from-emerald-950/20 to-motorsport-surface p-5 transition hover:border-emerald-500/70">
             <div className="absolute -top-3 left-4 rounded-full bg-emerald-500 px-2.5 py-0.5 text-[10px] font-black uppercase tracking-wider text-black">
-              Recomendada Oficial (3 Paradas)
+              Recomendada Oficial ({rec.pitStopsCount} {rec.pitStopsCount === 1 ? "Parada" : "Paradas"})
             </div>
             <div>
               <div className="flex items-center justify-between mt-1 mb-2">
                 <span className="text-xs font-bold text-emerald-400">
                   Equilíbrio Ritmo / Boxes
                 </span>
-                <span className="font-mono text-xs font-bold text-white">
-                  {rec.formattedTotalTime}
-                </span>
+                <div className="flex flex-col items-end">
+                  <span className="font-mono text-xs font-bold text-white">
+                    {rec.formattedTotalTime}
+                  </span>
+                  {rec.formattedAvgLapTime ? (
+                    <span className="text-[10px] font-mono font-bold text-emerald-400">
+                      Média: {rec.formattedAvgLapTime}
+                    </span>
+                  ) : (
+                    <span
+                      className="text-[10px] font-mono text-slate-500 flex items-center gap-1"
+                      title="Requer Nível 5 de Equipe para desbloquear a estimativa de média por volta"
+                    >
+                      <Lock className="h-2.5 w-2.5 text-slate-500" /> Média bloqueada
+                    </span>
+                  )}
+                </div>
               </div>
               <p className="text-xs text-slate-300 mb-3">{rec.justification}</p>
 
@@ -480,19 +500,33 @@ export function TireStrategyPlanner({
             </button>
           </div>
 
-          {/* Card: Conservadora (2 Paradas) */}
+          {/* Card: Conservadora */}
           <div className="relative flex flex-col justify-between rounded-2xl border border-sky-500/30 bg-gradient-to-b from-sky-950/15 to-motorsport-surface p-5 transition hover:border-sky-500/60">
             <div className="absolute -top-3 left-4 rounded-full bg-sky-500/90 px-2.5 py-0.5 text-[10px] font-black uppercase tracking-wider text-black">
-              Conservadora (2 Paradas)
+              Conservadora ({cons.pitStopsCount} {cons.pitStopsCount === 1 ? "Parada" : "Paradas"})
             </div>
             <div>
               <div className="flex items-center justify-between mt-1 mb-2">
                 <span className="text-xs font-bold text-sky-400">
                   Menos Boxes, Pneus Duros
                 </span>
-                <span className="font-mono text-xs font-bold text-slate-300">
-                  {cons.formattedTotalTime}
-                </span>
+                <div className="flex flex-col items-end">
+                  <span className="font-mono text-xs font-bold text-slate-300">
+                    {cons.formattedTotalTime}
+                  </span>
+                  {cons.formattedAvgLapTime ? (
+                    <span className="text-[10px] font-mono font-bold text-sky-300">
+                      Média: {cons.formattedAvgLapTime}
+                    </span>
+                  ) : (
+                    <span
+                      className="text-[10px] font-mono text-slate-500 flex items-center gap-1"
+                      title="Requer Nível 5 de Equipe para desbloquear a estimativa de média por volta"
+                    >
+                      <Lock className="h-2.5 w-2.5 text-slate-500" /> Média bloqueada
+                    </span>
+                  )}
+                </div>
               </div>
               <p className="text-xs text-slate-300 mb-3">{cons.justification}</p>
 
@@ -524,19 +558,33 @@ export function TireStrategyPlanner({
             </button>
           </div>
 
-          {/* Card: Agressiva (4 Paradas) */}
+          {/* Card: Agressiva */}
           <div className="relative flex flex-col justify-between rounded-2xl border border-red-500/30 bg-gradient-to-b from-red-950/15 to-motorsport-surface p-5 transition hover:border-red-500/60">
             <div className="absolute -top-3 left-4 rounded-full bg-red-500/90 px-2.5 py-0.5 text-[10px] font-black uppercase tracking-wider text-white">
-              Agressiva (4 Paradas)
+              Agressiva ({agg.pitStopsCount} {agg.pitStopsCount === 1 ? "Parada" : "Paradas"})
             </div>
             <div>
               <div className="flex items-center justify-between mt-1 mb-2">
                 <span className="text-xs font-bold text-red-400">
                   Ritmo Máximo, Pneus Macios
                 </span>
-                <span className="font-mono text-xs font-bold text-slate-300">
-                  {agg.formattedTotalTime}
-                </span>
+                <div className="flex flex-col items-end">
+                  <span className="font-mono text-xs font-bold text-slate-300">
+                    {agg.formattedTotalTime}
+                  </span>
+                  {agg.formattedAvgLapTime ? (
+                    <span className="text-[10px] font-mono font-bold text-red-300">
+                      Média: {agg.formattedAvgLapTime}
+                    </span>
+                  ) : (
+                    <span
+                      className="text-[10px] font-mono text-slate-500 flex items-center gap-1"
+                      title="Requer Nível 5 de Equipe para desbloquear a estimativa de média por volta"
+                    >
+                      <Lock className="h-2.5 w-2.5 text-slate-500" /> Média bloqueada
+                    </span>
+                  )}
+                </div>
               </div>
               <p className="text-xs text-slate-300 mb-3">{agg.justification}</p>
 
@@ -782,11 +830,31 @@ export function TireStrategyPlanner({
                 {currentClassification.riskLevel}
               </span>
             </div>
-            <div className="text-xs text-slate-400 flex items-center gap-2">
-              <span>Tempo estimado de prova:</span>
-              <span className="font-mono font-bold text-white">
-                {formatEstimatedTime(estimatedTotalTimeMs)}
-              </span>
+            <div className="text-xs text-slate-400 flex flex-wrap items-center gap-x-4 gap-y-1">
+              <div className="flex items-center gap-1.5">
+                <span>Tempo estimado de prova:</span>
+                <span className="font-mono font-bold text-white">
+                  {formatEstimatedTime(estimatedTotalTimeMs)}
+                </span>
+              </div>
+              {teamLevel >= 5 ? (
+                <div className="flex items-center gap-1.5 border-l border-motorsport-border pl-3">
+                  <span>Média por volta:</span>
+                  <span className="font-mono font-bold text-emerald-400">
+                    {formatEstimatedLapTime(
+                      Math.round(estimatedTotalTimeMs / Math.max(1, totalLaps))
+                    )}
+                  </span>
+                </div>
+              ) : (
+                <div
+                  className="flex items-center gap-1 text-[11px] text-slate-500 border-l border-motorsport-border pl-3"
+                  title="Evolua a estrutura da equipe para o Nível 5 na Garagem/Boxes para desbloquear estimativa detalhada de média por volta"
+                >
+                  <Lock className="h-3 w-3 text-slate-500" />
+                  <span>Média por volta bloqueada (requer Nível 5 de Equipe)</span>
+                </div>
+              )}
             </div>
           </div>
 

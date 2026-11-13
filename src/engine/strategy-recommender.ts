@@ -5,6 +5,12 @@ import {
   TireCompound,
   WeatherCondition,
 } from "./types";
+import {
+  calculatePitStopLossMs,
+  canAccessLapTimeEstimate,
+  BASE_PIT_LANE_TRANSIT_MS,
+  BASE_STATIONARY_SERVICE_MS,
+} from "./team-progression";
 
 export const COMPOUND_PACE_DELTA_MS: Record<TireCompound, number> = {
   SOFT: -420,
@@ -20,7 +26,7 @@ export const COMPOUND_WEAR_MULT: Record<TireCompound, number> = {
   WET: 0.85,
 };
 
-export const AVERAGE_PIT_LOSS_MS = 21200;
+export const AVERAGE_PIT_LOSS_MS = 21600;
 
 export interface StintEstimate {
   stint: number;
@@ -43,6 +49,8 @@ export interface StrategyPlan {
   justification: string;
   estimatedTotalTimeMs: number;
   formattedTotalTime: string;
+  estimatedAvgLapTimeMs?: number | null;
+  formattedAvgLapTime?: string | null;
   stints: StintEstimate[];
   warnings: string[];
 }
@@ -53,6 +61,10 @@ export interface CircuitStrategyRecommendations {
   laps: number;
   weather: WeatherCondition;
   trackWearSeverity: "BAIXO" | "MÉDIO" | "ELEVADO" | "EXTREMO";
+  teamLevel?: number;
+  mechanicsLevel?: number;
+  pitStopDurationSeconds?: number;
+  hasUnlockedLapTimeEstimate?: boolean;
   recommended: StrategyPlan;
   conservative: StrategyPlan;
   aggressive: StrategyPlan;
@@ -67,6 +79,16 @@ export function formatEstimatedTime(ms: number): string {
     return `${hours}h ${minutes}m ${seconds}s`;
   }
   return `${minutes}m ${seconds}s`;
+}
+
+/** Formata tempo médio de volta em formato F1 (ex: 1m 12.350s ou 72.350s) */
+export function formatEstimatedLapTime(ms: number): string {
+  const minutes = Math.floor(ms / 60000);
+  const seconds = ((ms % 60000) / 1000).toFixed(3);
+  if (minutes > 0) {
+    return `${minutes}m ${seconds.padStart(6, "0")}s`;
+  }
+  return `${seconds}s`;
 }
 
 /** Calcula o desgaste esperado por volta no circuito para um composto */
@@ -126,13 +148,14 @@ export function evaluateStints(
 
 /**
  * Simula fisicamente o tempo total de corrida estimado para uma dada estratégia,
- * considerando o tempo de volta base, deltas de composto, desgaste progressivo e tempo de pit lane.
+ * considerando o tempo de volta base, deltas de composto, desgaste progressivo e tempo de pit lane ajustado.
  */
 export function estimateStrategyTotalTime(
   circuit: SimCircuit,
   stintCompounds: TireCompound[],
   plannedPitLaps: number[],
-  weather: WeatherCondition
+  weather: WeatherCondition,
+  pitLossMs: number = AVERAGE_PIT_LOSS_MS
 ): number {
   const totalLaps = circuit.laps;
   const isWetWeather = weather === "LIGHT_RAIN" || weather === "HEAVY_RAIN";
@@ -151,7 +174,7 @@ export function estimateStrategyTotalTime(
       currentStintIdx += 1;
       compound = stintCompounds[currentStintIdx];
       tireHealth = 100;
-      pitLoss = AVERAGE_PIT_LOSS_MS;
+      pitLoss = pitLossMs;
     }
 
     // Impacto do composto
@@ -276,7 +299,9 @@ export function buildStrategyPlan(
   stintCompounds: TireCompound[],
   plannedPitLaps: number[],
   weather: WeatherCondition,
-  customJustification?: string
+  customJustification?: string,
+  pitLossMs: number = AVERAGE_PIT_LOSS_MS,
+  teamLevel: number = 1
 ): StrategyPlan {
   const stints = evaluateStints(circuit, stintCompounds, plannedPitLaps);
   const { riskLevel, warnings } = classifyStrategy(
@@ -290,8 +315,14 @@ export function buildStrategyPlan(
     circuit,
     stintCompounds,
     plannedPitLaps,
-    weather
+    weather,
+    pitLossMs
   );
+
+  const avgLapTimeMs = Math.round(
+    estimatedTotalTimeMs / Math.max(1, circuit.laps)
+  );
+  const hasUnlockedLapTime = canAccessLapTimeEstimate(teamLevel);
 
   let justification = customJustification ?? "";
   if (!justification) {
@@ -313,6 +344,10 @@ export function buildStrategyPlan(
     justification,
     estimatedTotalTimeMs,
     formattedTotalTime: formatEstimatedTime(estimatedTotalTimeMs),
+    estimatedAvgLapTimeMs: hasUnlockedLapTime ? avgLapTimeMs : null,
+    formattedAvgLapTime: hasUnlockedLapTime
+      ? formatEstimatedLapTime(avgLapTimeMs)
+      : null,
     stints,
     warnings,
   };
@@ -368,15 +403,25 @@ export function allocateStintLaps(
 
 /**
  * Gera recomendações estratégicas dinamicamente de acordo com as características da corrida:
- * distância, número de voltas, desgaste esperado, compostos disponíveis, tempo de pit lane (~21.2s) e clima.
+ * distância, número de voltas, desgaste esperado, compostos disponíveis, tempo de pit lane (~20.2s a ~21.6s) e clima.
+ *
+ * Integração com Níveis da Escuderia (Seções 2, 3 e 4):
+ * - mechanicsLevel: ajusta fisicamente a duração do pit stop (~21.6s no Nv.1 até ~20.25s no Nv.10).
+ * - teamLevel: se < 5, omite estritamente a estimativa de tempo médio por volta.
  */
 export function generateCircuitRecommendations(
   circuit: SimCircuit,
-  weather: WeatherCondition
+  weather: WeatherCondition,
+  mechanicsLevel: number = 1,
+  teamLevel: number = 1
 ): CircuitStrategyRecommendations {
   const totalLaps = circuit.laps;
   const isWet = weather === "LIGHT_RAIN" || weather === "HEAVY_RAIN";
   const wearRate = circuit.tireWearRate;
+
+  // Tempo de pit stop efetivo correspondente ao nível dos mecânicos da escuderia
+  const teamPitLossMs = calculatePitStopLossMs(mechanicsLevel);
+  const pitLossSec = (teamPitLossMs / 1000).toFixed(1);
 
   const wearSeverity =
     wearRate >= 75
@@ -468,7 +513,8 @@ export function generateCircuitRecommendations(
         circuit,
         comps,
         pitLaps,
-        weather
+        weather,
+        teamPitLossMs
       );
 
       // Penalidade física se algum stint atingir cliff perigoso (< 20% de saúde restante)
@@ -494,8 +540,14 @@ export function generateCircuitRecommendations(
       circuit,
       bestCandidateCompounds,
       bestCandidatePitLaps,
-      weather
+      weather,
+      teamPitLossMs
     );
+
+    const avgLapMs = Math.round(
+      estimatedTotalTimeMs / Math.max(1, circuit.laps)
+    );
+    const hasUnlocked = canAccessLapTimeEstimate(teamLevel);
 
     return {
       plan: {
@@ -512,6 +564,10 @@ export function generateCircuitRecommendations(
         justification: "",
         estimatedTotalTimeMs,
         formattedTotalTime: formatEstimatedTime(estimatedTotalTimeMs),
+        estimatedAvgLapTimeMs: hasUnlocked ? avgLapMs : null,
+        formattedAvgLapTime: hasUnlocked
+          ? formatEstimatedLapTime(avgLapMs)
+          : null,
         stints: planStints,
         warnings: [],
       },
@@ -563,14 +619,14 @@ export function generateCircuitRecommendations(
     riskLevel: "recomendada",
     justification: isWet
       ? `Pista molhada em ${circuit.name}: estratégia calculada de ${recRaw.plan.pitStopsCount} paradas com compostos de chuva (WET), sincronizada para drenagem máxima e prevenção de aquaplanagem.`
-      : `Recomendação técnica calculada para ${circuit.name} (${circuit.laps} voltas, desgaste ${wearSeverity.toLowerCase()} de ${wearRate}/100): ${recRaw.plan.pitStopsCount} paradas (${recRaw.plan.formattedTotalTime}). Janelas ajustadas à durabilidade física dos compostos para manter o carro em aderência ótima sem risco de colapso de pneus.`,
+      : `Recomendação técnica calculada para ${circuit.name} (${circuit.laps} voltas, desgaste ${wearSeverity.toLowerCase()} de ${wearRate}/100, pit stop ~${pitLossSec}s): ${recRaw.plan.pitStopsCount} paradas (${recRaw.plan.formattedTotalTime}). Janelas ajustadas à durabilidade física dos compostos para manter o carro em aderência ótima sem risco de colapso de pneus.`,
   };
 
   const conservativePlan: StrategyPlan = {
     ...consRaw.plan,
     riskLevel: "conservadora",
     justification: isWet
-      ? `Alternativa conservadora de ${consRaw.plan.pitStopsCount} paradas em pista molhada: prioriza posição de pista reduzindo tempo de pit lane (~21.2s).`
+      ? `Alternativa conservadora de ${consRaw.plan.pitStopsCount} paradas em pista molhada: prioriza posição de pista reduzindo tempo de pit lane (~${pitLossSec}s).`
       : `Alternativa conservadora calculada de ${consRaw.plan.pitStopsCount} parada${consRaw.plan.pitStopsCount > 1 ? "s" : ""} (${consRaw.plan.formattedTotalTime}): economiza tempo nos boxes priorizando compostos de alta resistência. Exige controle de desgaste pelo piloto (${consRaw.minHealth.toFixed(1)}% de saúde estimada no stint mais exigente).`,
   };
 
@@ -588,6 +644,10 @@ export function generateCircuitRecommendations(
     laps: totalLaps,
     weather,
     trackWearSeverity: wearSeverity,
+    teamLevel,
+    mechanicsLevel,
+    pitStopDurationSeconds: parseFloat(pitLossSec),
+    hasUnlockedLapTimeEstimate: canAccessLapTimeEstimate(teamLevel),
     recommended: recommendedPlan,
     conservative: conservativePlan,
     aggressive: aggressivePlan,
