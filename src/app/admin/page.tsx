@@ -100,6 +100,10 @@ export default async function AdminPage() {
               ownerName: t.owner.name,
               budget: t.budget,
               titularDriversCount: t.drivers.length,
+              sponsorName: t.sponsorName,
+              sponsorLogoUrl: t.sponsorLogoUrl,
+              sponsorTagline: t.sponsorTagline,
+              sponsorTargetUrl: t.sponsorTargetUrl,
               createdAt: t.createdAt.toISOString(),
             }))
           : []

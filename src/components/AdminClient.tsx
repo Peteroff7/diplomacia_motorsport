@@ -41,6 +41,7 @@ import {
   HelpCircle,
   Maximize2,
   ExternalLink,
+  Award,
 } from "lucide-react";
 
 interface AdminTeamRequestRow {
@@ -58,6 +59,10 @@ interface AdminTeamRequestRow {
   ownerName: string;
   budget?: number;
   titularDriversCount: number;
+  sponsorName?: string | null;
+  sponsorLogoUrl?: string | null;
+  sponsorTagline?: string | null;
+  sponsorTargetUrl?: string | null;
   createdAt: string;
 }
 
@@ -304,6 +309,113 @@ export function AdminClient({
     setUploadedFileName("");
     setUploadedFileSize("");
     setUploadedDimensions("");
+  }
+
+  // Estado do Painel "Patrocinadores das Equipes" (Exclusivo ADMIN)
+  const approvedTeams = teamRequests.filter((t) => t.status === "APPROVED");
+  const [selectedTeamForSponsor, setSelectedTeamForSponsor] = useState(
+    approvedTeams[0]?.id || ""
+  );
+  const [teamSponsorName, setTeamSponsorName] = useState(
+    approvedTeams[0]?.sponsorName || ""
+  );
+  const [teamSponsorLogoUrl, setTeamSponsorLogoUrl] = useState(
+    approvedTeams[0]?.sponsorLogoUrl || ""
+  );
+  const [teamSponsorTagline, setTeamSponsorTagline] = useState(
+    approvedTeams[0]?.sponsorTagline || ""
+  );
+  const [teamSponsorTargetUrl, setTeamSponsorTargetUrl] = useState(
+    approvedTeams[0]?.sponsorTargetUrl || ""
+  );
+  const [teamSponsorImageSource, setTeamSponsorImageSource] = useState<"UPLOAD" | "URL">("UPLOAD");
+  const [teamSponsorFileName, setTeamSponsorFileName] = useState("");
+  const [teamSponsorFileSize, setTeamSponsorFileSize] = useState("");
+  const [teamSponsorDimensions, setTeamSponsorDimensions] = useState("");
+  const [isProcessingTeamSponsorImage, setIsProcessingTeamSponsorImage] = useState(false);
+
+  function handleSelectTeamForSponsor(tId: string) {
+    setSelectedTeamForSponsor(tId);
+    const targetTeam = teamRequests.find((t) => t.id === tId);
+    if (targetTeam) {
+      setTeamSponsorName(targetTeam.sponsorName || "");
+      setTeamSponsorLogoUrl(targetTeam.sponsorLogoUrl || "");
+      setTeamSponsorTagline(targetTeam.sponsorTagline || "");
+      setTeamSponsorTargetUrl(targetTeam.sponsorTargetUrl || "");
+      setTeamSponsorFileName("");
+      setTeamSponsorFileSize("");
+      setTeamSponsorDimensions("");
+    }
+  }
+
+  function handleTeamSponsorFileChange(file: File) {
+    if (!file) return;
+    setIsProcessingTeamSponsorImage(true);
+    setTeamSponsorFileName(file.name);
+    setTeamSponsorFileSize(formatFileSize(file.size));
+
+    if (file.type === "image/svg+xml") {
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        const result = (e.target?.result as string) || "";
+        setTeamSponsorLogoUrl(result);
+        setTeamSponsorDimensions("Vetor SVG (Escalável)");
+        setIsProcessingTeamSponsorImage(false);
+      };
+      reader.onerror = () => setIsProcessingTeamSponsorImage(false);
+      reader.readAsDataURL(file);
+      return;
+    }
+
+    const reader = new FileReader();
+    reader.onload = (e) => {
+      const rawDataUrl = (e.target?.result as string) || "";
+      const img = new Image();
+      img.onload = () => {
+        const origW = img.width;
+        const origH = img.height;
+        setTeamSponsorDimensions(`${origW} × ${origH} px`);
+
+        const MAX_W = 1920;
+        const MAX_H = 1080;
+        let targetW = origW;
+        let targetH = origH;
+
+        if (targetW > MAX_W || targetH > MAX_H) {
+          const ratio = Math.min(MAX_W / targetW, MAX_H / targetH);
+          targetW = Math.round(targetW * ratio);
+          targetH = Math.round(targetH * ratio);
+        }
+
+        const canvas = document.createElement("canvas");
+        canvas.width = targetW;
+        canvas.height = targetH;
+        const ctx = canvas.getContext("2d");
+        if (ctx) {
+          ctx.drawImage(img, 0, 0, targetW, targetH);
+          const mimeType = file.type === "image/png" ? "image/png" : "image/webp";
+          const optimizedData = canvas.toDataURL(mimeType, 0.92);
+          setTeamSponsorLogoUrl(optimizedData);
+        } else {
+          setTeamSponsorLogoUrl(rawDataUrl);
+        }
+        setIsProcessingTeamSponsorImage(false);
+      };
+      img.onerror = () => {
+        setTeamSponsorLogoUrl(rawDataUrl);
+        setIsProcessingTeamSponsorImage(false);
+      };
+      img.src = rawDataUrl;
+    };
+    reader.onerror = () => setIsProcessingTeamSponsorImage(false);
+    reader.readAsDataURL(file);
+  }
+
+  function clearTeamSponsorImage() {
+    setTeamSponsorLogoUrl("");
+    setTeamSponsorFileName("");
+    setTeamSponsorFileSize("");
+    setTeamSponsorDimensions("");
   }
 
   // Estado para Comunicado Geral (Notificação de Pista / Treino / Corrida)
@@ -2047,6 +2159,417 @@ export function AdminClient({
           </div>
         </div>
       </section>
+
+      {/* Painel de Patrocinadores das Equipes — Exclusivo ADMIN */}
+      {isAdmin && (
+        <section className="rounded-2xl border border-motorsport-border bg-motorsport-surface p-6">
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2">
+              <Award className="h-5 w-5 text-amber-400" />
+              <h2 className="font-display text-base font-bold uppercase text-white">
+                Patrocinadores das Equipes
+              </h2>
+            </div>
+            <div className="flex items-center gap-2">
+              <span className="rounded bg-amber-500/20 px-2 py-0.5 font-mono text-[10px] font-bold uppercase tracking-wider text-amber-300 border border-amber-500/30">
+                Acesso Exclusivo Administrador
+              </span>
+            </div>
+          </div>
+
+          <p className="mb-6 text-xs text-slate-300">
+            Defina ou atualize o patrocinador oficial exclusivo de cada escuderia homologada. O banner e a marca serão exibidos com destaque no showroom oficial da equipe na página da escuderia. Apenas administradores têm permissão para editar os patrocínios.
+          </p>
+
+          <div className="grid gap-6 lg:grid-cols-12">
+            {/* Formulário de Configuração do Patrocinador da Equipe */}
+            <div className="lg:col-span-5 rounded-xl border border-motorsport-border bg-[#0B0E17] p-5">
+              <h3 className="mb-3 font-display text-xs font-bold uppercase tracking-wider text-amber-400">
+                Configurar Patrocinador Oficial da Escuderia
+              </h3>
+
+              {approvedTeams.length === 0 ? (
+                <div className="p-4 text-center text-xs text-slate-400">
+                  Nenhuma escuderia homologada no momento.
+                </div>
+              ) : (
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    if (!selectedTeamForSponsor) {
+                      setError("Selecione uma escuderia.");
+                      return;
+                    }
+                    if (!teamSponsorLogoUrl && !teamSponsorName) {
+                      setError("Informe ao menos o nome ou envie a imagem do patrocinador.");
+                      return;
+                    }
+                    const targetTeam = approvedTeams.find((t) => t.id === selectedTeamForSponsor);
+                    callAdminApi(
+                      {
+                        action: "UPDATE_TEAM_SPONSOR",
+                        teamId: selectedTeamForSponsor,
+                        sponsorName: teamSponsorName,
+                        sponsorLogoUrl: teamSponsorLogoUrl,
+                        sponsorTagline: teamSponsorTagline,
+                        sponsorTargetUrl: teamSponsorTargetUrl,
+                      },
+                      `Patrocinador da escuderia '${targetTeam?.name}' salvo com sucesso!`
+                    );
+                  }}
+                  className="space-y-3.5 text-xs"
+                >
+                  <div>
+                    <label className="mb-1 block font-semibold uppercase text-slate-300">
+                      Escuderia Selecionada
+                    </label>
+                    <select
+                      value={selectedTeamForSponsor}
+                      onChange={(e) => handleSelectTeamForSponsor(e.target.value)}
+                      className="w-full rounded-lg border border-motorsport-border bg-[#08090E] px-3 py-2 text-white focus:border-amber-500 focus:outline-none"
+                    >
+                      {approvedTeams.map((t) => (
+                        <option key={t.id} value={t.id}>
+                          {t.name} ({t.shortName}) {t.sponsorName ? `— [Patrocinador: ${t.sponsorName}]` : "— [Sem Patrocinador]"}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="mb-1 block font-semibold uppercase text-slate-300">
+                      Nome do Patrocinador / Marca
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      value={teamSponsorName}
+                      onChange={(e) => setTeamSponsorName(e.target.value)}
+                      placeholder="Ex: Petronas / Oracle / Santander / Shell / Red Bull"
+                      className="w-full rounded-lg border border-motorsport-border bg-[#08090E] px-3 py-2 text-white placeholder-slate-500 focus:border-amber-500 focus:outline-none"
+                    />
+                  </div>
+
+                  {/* Informação de dimensões recomendadas */}
+                  <div className="rounded-lg border border-amber-500/20 bg-amber-500/5 p-2.5 text-[11px] text-slate-300">
+                    <div className="flex items-center gap-1.5 font-bold text-amber-400">
+                      <Info className="h-3.5 w-3.5 shrink-0" />
+                      <span>Dimensões para o Banner da Escuderia:</span>
+                    </div>
+                    <div className="mt-1 space-y-0.5">
+                      <div>
+                        Recomendado: <strong className="font-mono text-white">1920 × 400 px</strong> ou <strong className="font-mono text-white">1200 × 280 px</strong>
+                      </div>
+                      <div className="text-[10px] text-slate-400">
+                        Proporção: Panorâmica (~5:1 a 16:9). Para logotipo contido, use PNG transparente (600 × 200 px).
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Upload vs URL para a Escuderia */}
+                  <div>
+                    <div className="mb-1.5 flex items-center justify-between">
+                      <label className="font-semibold uppercase text-slate-300">
+                        Banner / Logotipo do Patrocinador
+                      </label>
+                      <div className="flex rounded-lg border border-motorsport-border bg-[#08090E] p-0.5 text-[10px]">
+                        <button
+                          type="button"
+                          onClick={() => setTeamSponsorImageSource("UPLOAD")}
+                          className={`inline-flex items-center gap-1 rounded px-2 py-0.5 font-bold transition ${
+                            teamSponsorImageSource === "UPLOAD"
+                              ? "bg-amber-500 text-black"
+                              : "text-slate-400 hover:text-white"
+                          }`}
+                        >
+                          <Upload className="h-3 w-3" />
+                          <span>Upload</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setTeamSponsorImageSource("URL")}
+                          className={`inline-flex items-center gap-1 rounded px-2 py-0.5 font-bold transition ${
+                            teamSponsorImageSource === "URL"
+                              ? "bg-amber-500 text-black"
+                              : "text-slate-400 hover:text-white"
+                          }`}
+                        >
+                          <LinkIcon className="h-3 w-3" />
+                          <span>Link Web</span>
+                        </button>
+                      </div>
+                    </div>
+
+                    {teamSponsorImageSource === "UPLOAD" ? (
+                      <div className="space-y-2">
+                        <label className="relative flex min-h-[96px] cursor-pointer flex-col items-center justify-center rounded-xl border border-dashed border-motorsport-border bg-[#08090E] p-4 text-center transition hover:border-amber-500/70 hover:bg-black/60">
+                          <input
+                            type="file"
+                            accept="image/png,image/jpeg,image/webp,image/svg+xml"
+                            className="sr-only"
+                            onChange={(e) => {
+                              const file = e.target.files?.[0];
+                              if (file) handleTeamSponsorFileChange(file);
+                            }}
+                          />
+                          {isProcessingTeamSponsorImage ? (
+                            <div className="flex items-center gap-2 text-amber-400 font-semibold">
+                              <span className="h-4 w-4 animate-spin rounded-full border-2 border-amber-400 border-t-transparent" />
+                              <span>Processando banner da equipe...</span>
+                            </div>
+                          ) : teamSponsorFileName ? (
+                            <div className="flex flex-col items-center gap-1">
+                              <div className="flex items-center gap-1.5 text-emerald-400 font-bold">
+                                <Check className="h-4 w-4" />
+                                <span>{teamSponsorFileName}</span>
+                              </div>
+                              <span className="text-[10px] text-slate-400">
+                                {teamSponsorFileSize} • {teamSponsorDimensions} — Clique para substituir
+                              </span>
+                            </div>
+                          ) : (
+                            <div className="flex flex-col items-center gap-1.5 text-slate-400">
+                              <div className="flex h-8 w-8 items-center justify-center rounded-lg border border-slate-700 bg-slate-800/60 text-slate-300">
+                                <Upload className="h-4 w-4" />
+                              </div>
+                              <div className="text-slate-200 font-bold">
+                                Clique ou arraste o banner do patrocinador aqui
+                              </div>
+                              <div className="text-[10px] text-slate-400">
+                                PNG, JPG, WEBP e SVG (otimização e preservação de transparência)
+                              </div>
+                            </div>
+                          )}
+                        </label>
+
+                        {teamSponsorFileName && (
+                          <div className="flex items-center justify-between px-1 text-[11px]">
+                            <span className="text-slate-400">
+                              Resolução: <strong className="font-mono text-white">{teamSponsorDimensions}</strong>
+                            </span>
+                            <button
+                              type="button"
+                              onClick={clearTeamSponsorImage}
+                              className="text-red-400 hover:underline hover:text-red-300 font-semibold"
+                            >
+                              Remover Arquivo
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    ) : (
+                      <div className="space-y-1.5">
+                        <input
+                          type="url"
+                          value={teamSponsorLogoUrl}
+                          onChange={(e) => {
+                            setTeamSponsorLogoUrl(e.target.value);
+                            setTeamSponsorFileName("");
+                            setTeamSponsorFileSize("");
+                            setTeamSponsorDimensions("");
+                          }}
+                          placeholder="https://exemplo.com/banner-patrocinador-equipe.png"
+                          className="w-full rounded-lg border border-motorsport-border bg-[#08090E] px-3 py-2 text-white placeholder-slate-500 focus:border-amber-500 focus:outline-none"
+                        />
+                        <div className="text-[10px] text-slate-400">
+                          Cole o link direto da imagem hospedada.
+                        </div>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Prévia do Banner da Escuderia */}
+                  {teamSponsorLogoUrl && (
+                    <div>
+                      <div className="mb-1 flex items-center justify-between text-[11px] text-slate-400">
+                        <span className="font-semibold uppercase text-slate-300">Prévia na Página da Escuderia</span>
+                        <span className="text-[10px] text-amber-400 font-mono">Quadro de Destaque</span>
+                      </div>
+                      <div className="relative h-28 w-full overflow-hidden rounded-xl border border-motorsport-border bg-black/60 p-2 flex items-center justify-center">
+                        <img
+                          src={teamSponsorLogoUrl}
+                          alt="Preview do Patrocinador da Equipe"
+                          className="max-h-full max-w-full object-contain rounded-lg"
+                          onError={(e) => {
+                            (e.target as HTMLElement).style.display = "none";
+                          }}
+                        />
+                      </div>
+                    </div>
+                  )}
+
+                  <div>
+                    <label className="mb-1 block font-semibold uppercase text-slate-300">
+                      Slogan / Descrição do Patrocínio (Opcional)
+                    </label>
+                    <input
+                      type="text"
+                      value={teamSponsorTagline}
+                      onChange={(e) => setTeamSponsorTagline(e.target.value)}
+                      placeholder="Ex: Parceiro Técnico Oficial de Alta Performance"
+                      className="w-full rounded-lg border border-motorsport-border bg-[#08090E] px-3 py-2 text-white placeholder-slate-500 focus:border-amber-500 focus:outline-none"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="mb-1 block font-semibold uppercase text-slate-300">
+                      Link do Site Oficial do Patrocinador (Opcional)
+                    </label>
+                    <input
+                      type="url"
+                      value={teamSponsorTargetUrl}
+                      onChange={(e) => setTeamSponsorTargetUrl(e.target.value)}
+                      placeholder="https://..."
+                      className="w-full rounded-lg border border-motorsport-border bg-[#08090E] px-3 py-2 text-white placeholder-slate-500 focus:border-amber-500 focus:outline-none"
+                    />
+                  </div>
+
+                  <div className="flex gap-2 pt-1">
+                    {approvedTeams.find((t) => t.id === selectedTeamForSponsor)?.sponsorName && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const targetTeam = approvedTeams.find((t) => t.id === selectedTeamForSponsor);
+                          if (!confirm(`Deseja remover o patrocinador oficial da escuderia '${targetTeam?.name}'?`)) return;
+                          callAdminApi(
+                            {
+                              action: "UPDATE_TEAM_SPONSOR",
+                              teamId: selectedTeamForSponsor,
+                              sponsorName: "",
+                              sponsorLogoUrl: "",
+                              sponsorTagline: "",
+                              sponsorTargetUrl: "",
+                            },
+                            `Patrocinador removido da escuderia '${targetTeam?.name}'.`
+                          );
+                          setTeamSponsorName("");
+                          clearTeamSponsorImage();
+                          setTeamSponsorTagline("");
+                          setTeamSponsorTargetUrl("");
+                        }}
+                        disabled={loading}
+                        className="rounded-xl border border-red-500/40 bg-red-500/15 px-3 py-2.5 font-bold uppercase text-red-300 hover:bg-red-500/25 disabled:opacity-50"
+                      >
+                        Remover
+                      </button>
+                    )}
+
+                    <button
+                      type="submit"
+                      disabled={loading || isProcessingTeamSponsorImage}
+                      className="flex-1 rounded-xl bg-amber-500 py-2.5 font-bold uppercase text-black transition hover:bg-amber-400 disabled:opacity-50"
+                    >
+                      {isProcessingTeamSponsorImage ? "Processando Imagem..." : "Salvar Patrocinador da Equipe"}
+                    </button>
+                  </div>
+                </form>
+              )}
+            </div>
+
+            {/* Listagem de Escuderias e seus respectivos Patrocinadores Oficiais */}
+            <div className="lg:col-span-7 rounded-xl border border-motorsport-border bg-[#0B0E17] p-5">
+              <div className="mb-3 flex items-center justify-between">
+                <h3 className="font-display text-xs font-bold uppercase tracking-wider text-white">
+                  Escuderias Homologadas & Patrocínios Ativos ({approvedTeams.length})
+                </h3>
+                <span className="text-[10px] text-slate-400">
+                  {approvedTeams.filter((t) => Boolean(t.sponsorName || t.sponsorLogoUrl)).length} com Patrocinador Oficial
+                </span>
+              </div>
+
+              {approvedTeams.length === 0 ? (
+                <div className="flex h-48 flex-col items-center justify-center rounded-xl border border-dashed border-motorsport-border p-6 text-center text-xs text-slate-400">
+                  Nenhuma escuderia homologada encontrada.
+                </div>
+              ) : (
+                <div className="space-y-3 max-h-[460px] overflow-y-auto pr-1">
+                  {approvedTeams.map((team) => {
+                    const hasSponsor = Boolean(team.sponsorName || team.sponsorLogoUrl);
+                    const isSelected = selectedTeamForSponsor === team.id;
+
+                    return (
+                      <div
+                        key={team.id}
+                        className={`flex flex-col justify-between gap-3 rounded-xl border p-3.5 transition sm:flex-row sm:items-center ${
+                          isSelected
+                            ? "border-amber-500/80 bg-amber-500/5 shadow-lg shadow-amber-500/5"
+                            : "border-motorsport-border bg-[#08090E] hover:border-slate-600"
+                        }`}
+                      >
+                        <div className="flex items-center gap-3 min-w-0">
+                          {/* Badge de Cor / Sigla da Equipe */}
+                          <div
+                            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg font-display text-xs font-black shadow"
+                            style={{
+                              backgroundColor: team.primaryColor,
+                              color: getTeamFontColorHex(team.logoUrl, team.primaryColor),
+                            }}
+                          >
+                            {team.shortName}
+                          </div>
+
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-2">
+                              <span className="font-display text-xs font-bold uppercase text-white truncate">
+                                {team.name}
+                              </span>
+                              <span className="text-[10px] text-slate-400">
+                                ({team.ownerName})
+                              </span>
+                            </div>
+
+                            {hasSponsor ? (
+                              <div className="mt-1 flex items-center gap-2">
+                                <span className="rounded bg-amber-500/20 px-1.5 py-0.5 font-mono text-[9px] font-bold text-amber-300 border border-amber-500/30">
+                                  {team.sponsorName || "Patrocinador Oficial"}
+                                </span>
+                                {team.sponsorTagline && (
+                                  <span className="text-[10px] text-slate-400 truncate max-w-[200px]">
+                                    {team.sponsorTagline}
+                                  </span>
+                                )}
+                              </div>
+                            ) : (
+                              <div className="mt-0.5 text-[10px] text-slate-500 italic">
+                                Sem patrocinador oficial vinculado
+                              </div>
+                            )}
+                          </div>
+                        </div>
+
+                        {/* Thumbnail do Patrocinador e Botão de Ação */}
+                        <div className="flex items-center gap-2 self-end sm:self-center shrink-0">
+                          {team.sponsorLogoUrl && (
+                            <div className="h-10 w-16 overflow-hidden rounded border border-motorsport-border bg-black/60 flex items-center justify-center">
+                              <img
+                                src={team.sponsorLogoUrl}
+                                alt={team.sponsorName || "Logo"}
+                                className="max-h-full max-w-full object-contain"
+                              />
+                            </div>
+                          )}
+
+                          <button
+                            type="button"
+                            onClick={() => handleSelectTeamForSponsor(team.id)}
+                            className={`rounded-lg px-3 py-1.5 text-xs font-bold uppercase transition ${
+                              isSelected
+                                ? "bg-amber-500 text-black"
+                                : "border border-motorsport-border bg-[#0B0E17] text-slate-300 hover:border-amber-500/50 hover:text-white"
+                            }`}
+                          >
+                            {isSelected ? "Editando" : "Gerenciar"}
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          </div>
+        </section>
+      )}
 
       {/* Central de Comunicados Gerais e Notificações de Pista (Treinos, Corridas e Avisos) */}
       <section className="rounded-2xl border border-motorsport-border bg-motorsport-surface p-6">

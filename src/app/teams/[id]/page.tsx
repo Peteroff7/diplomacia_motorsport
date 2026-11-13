@@ -18,6 +18,8 @@ import {
   History,
   DollarSign,
   ArrowLeft,
+  Award,
+  ExternalLink,
 } from "lucide-react";
 
 export const dynamic = "force-dynamic";
@@ -187,6 +189,86 @@ export default async function TeamDetailPage({
           />
         </div>
       </section>
+
+      {/* Espaço Estratégico: Patrocinador Oficial da Escuderia */}
+      {team.sponsorLogoUrl ? (
+        <section className="relative overflow-hidden rounded-2xl border border-motorsport-border bg-gradient-to-r from-[#0B0E17] via-[#101422] to-[#0B0E17] p-5 shadow-2xl transition hover:border-amber-500/50">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-motorsport-border/60 pb-3">
+            <div className="flex items-center gap-2.5">
+              <div className="flex h-8 w-8 items-center justify-center rounded-lg border border-amber-500/30 bg-amber-500/10 text-amber-400 shadow-sm">
+                <Award className="h-4 w-4" />
+              </div>
+              <div>
+                <span className="font-mono text-[9px] font-bold uppercase tracking-widest text-amber-400">
+                  Patrocinador Oficial da Escuderia
+                </span>
+                <div className="font-display text-base font-bold uppercase text-white">
+                  {team.sponsorName || "Patrocinador Master"}
+                </div>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              {team.sponsorTagline && (
+                <span className="hidden sm:inline rounded-full border border-slate-700/80 bg-[#08090E] px-3 py-1 font-mono text-[11px] text-slate-300">
+                  {team.sponsorTagline}
+                </span>
+              )}
+
+              {team.sponsorTargetUrl && (
+                <a
+                  href={team.sponsorTargetUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-amber-500/40 bg-amber-500/15 px-3 py-1 font-mono text-xs font-bold uppercase text-amber-300 transition hover:bg-amber-500 hover:text-black"
+                >
+                  <span>Conhecer Parceiro</span>
+                  <ExternalLink className="h-3.5 w-3.5" />
+                </a>
+              )}
+            </div>
+          </div>
+
+          <div className="relative mt-4 h-36 sm:h-44 md:h-52 w-full overflow-hidden rounded-xl border border-motorsport-border bg-[#06070B] p-2 flex items-center justify-center">
+            <img
+              src={team.sponsorLogoUrl}
+              alt={team.sponsorName || "Patrocinador Oficial"}
+              className="max-h-full max-w-full object-contain transition-transform duration-500 hover:scale-[1.02]"
+            />
+          </div>
+        </section>
+      ) : (
+        <section className="relative overflow-hidden rounded-2xl border border-dashed border-motorsport-border/80 bg-gradient-to-r from-[#0B0E17] via-[#0E121E] to-[#0B0E17] px-6 py-4">
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <div className="flex items-center gap-3">
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-amber-500/20 bg-amber-500/5 text-amber-400/70">
+                <Award className="h-4 w-4" />
+              </div>
+              <div>
+                <div className="font-mono text-[9px] font-bold uppercase tracking-widest text-slate-400">
+                  Espaço Comercial Exclusivo
+                </div>
+                <div className="font-display text-sm font-bold uppercase text-slate-300">
+                  Patrocinador Oficial • {team.name}
+                </div>
+                <p className="text-[11px] text-slate-400">
+                  Espaço reservado para a marca parceira oficial da escuderia.
+                </p>
+              </div>
+            </div>
+
+            {isAdmin && (
+              <Link
+                href="/admin"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-amber-500/40 bg-amber-500/15 px-3 py-1.5 font-mono text-[11px] font-bold uppercase text-amber-300 hover:bg-amber-500/25 transition"
+              >
+                <span>Configurar no Painel Admin</span>
+                <ExternalLink className="h-3 w-3" />
+              </Link>
+            )}
+          </div>
+        </section>
+      )}
 
       {/* Pilotos Titulares e Especificações Técnicas do Carro */}
       <div className="grid gap-6 lg:grid-cols-12">

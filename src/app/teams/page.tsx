@@ -302,6 +302,12 @@ export default async function TeamsPage() {
                           {team.owner.name}
                         </span>
                       </p>
+                      {team.sponsorName && (
+                        <div className="mt-1 flex items-center gap-1.5 text-[10px] text-amber-400 font-semibold">
+                          <span className="h-1.5 w-1.5 rounded-full bg-amber-400" />
+                          <span>Patrocinador: {team.sponsorName}</span>
+                        </div>
+                      )}
                     </div>
                   </div>
 

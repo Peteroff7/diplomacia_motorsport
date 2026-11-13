@@ -960,6 +960,59 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ success: true });
     }
 
+    if (action === "UPDATE_TEAM_SPONSOR") {
+      if (staff.role !== "ADMIN") {
+        return NextResponse.json(
+          { error: "Apenas administradores podem configurar patrocinadores de escuderias." },
+          { status: 403 }
+        );
+      }
+      const { teamId, sponsorName, sponsorLogoUrl, sponsorTagline, sponsorTargetUrl } = body;
+      if (!teamId) {
+        return NextResponse.json(
+          { error: "Selecione uma escuderia para gerenciar o patrocínio." },
+          { status: 400 }
+        );
+      }
+
+      const team = await prisma.team.findUnique({
+        where: { id: String(teamId) },
+      });
+      if (!team) {
+        return NextResponse.json(
+          { error: "Escuderia não encontrada." },
+          { status: 404 }
+        );
+      }
+
+      const updated = await prisma.team.update({
+        where: { id: team.id },
+        data: {
+          sponsorName: sponsorName ? String(sponsorName).trim() : null,
+          sponsorLogoUrl: sponsorLogoUrl ? String(sponsorLogoUrl).trim() : null,
+          sponsorTagline: sponsorTagline ? String(sponsorTagline).trim() : null,
+          sponsorTargetUrl: sponsorTargetUrl ? String(sponsorTargetUrl).trim() : null,
+        },
+      });
+
+      const isRemoval = !sponsorLogoUrl && !sponsorName;
+
+      await prisma.auditLog.create({
+        data: {
+          adminId,
+          actionType: isRemoval ? "TEAM_SPONSOR_REMOVED" : "TEAM_SPONSOR_UPDATED",
+          targetEntity: "Team",
+          targetId: team.id,
+          summary: isRemoval
+            ? `Patrocinador oficial removido da escuderia '${team.name}'.`
+            : `Patrocinador oficial '${sponsorName || "Patrocinador Oficial"}' configurado para a escuderia '${team.name}'.`,
+          reason: "Gerenciamento de Patrocínio Oficial da Escuderia pela Administração.",
+        },
+      });
+
+      return NextResponse.json({ success: true, team: updated });
+    }
+
     return NextResponse.json({ error: "Ação inválida." }, { status: 400 });
   } catch (err: unknown) {
     const message =
