@@ -9,6 +9,7 @@ import {
   SponsorBanner,
   SponsorSlot,
   SPONSOR_SLOT_LABELS,
+  SPONSOR_SLOT_GUIDES,
 } from "@/lib/sponsor-types";
 import {
   Settings,
@@ -32,6 +33,14 @@ import {
   X,
   Bell,
   Send,
+  Upload,
+  Link as LinkIcon,
+  Info,
+  FileImage,
+  Check,
+  HelpCircle,
+  Maximize2,
+  ExternalLink,
 } from "lucide-react";
 
 interface AdminTeamRequestRow {
@@ -211,6 +220,91 @@ export function AdminClient({
   const [sponsorImageUrl, setSponsorImageUrl] = useState("");
   const [sponsorTagline, setSponsorTagline] = useState("");
   const [sponsorTargetUrl, setSponsorTargetUrl] = useState("");
+  const [sponsorImageSource, setSponsorImageSource] = useState<"UPLOAD" | "URL">("UPLOAD");
+  const [uploadedFileName, setUploadedFileName] = useState("");
+  const [uploadedFileSize, setUploadedFileSize] = useState("");
+  const [uploadedDimensions, setUploadedDimensions] = useState("");
+  const [isProcessingImage, setIsProcessingImage] = useState(false);
+  const [showDimensionGuide, setShowDimensionGuide] = useState(false);
+
+  function formatFileSize(bytes: number): string {
+    if (bytes === 0) return "0 B";
+    const k = 1024;
+    const sizes = ["B", "KB", "MB"];
+    const i = Math.floor(Math.log(bytes) / Math.log(k));
+    return `${parseFloat((bytes / Math.pow(k, i)).toFixed(1))} ${sizes[i]}`;
+  }
+
+  function handleSponsorFileChange(file: File) {
+    if (!file) return;
+    setIsProcessingImage(true);
+    setUploadedFileName(file.name);
+    setUploadedFileSize(formatFileSize(file.size));
+
+    if (file.type === "image/svg+xml") {
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        const result = (e.target?.result as string) || "";
+        setSponsorImageUrl(result);
+        setUploadedDimensions("Vetor SVG (Escalável)");
+        setIsProcessingImage(false);
+      };
+      reader.onerror = () => setIsProcessingImage(false);
+      reader.readAsDataURL(file);
+      return;
+    }
+
+    const reader = new FileReader();
+    reader.onload = (e) => {
+      const rawDataUrl = (e.target?.result as string) || "";
+      const img = new Image();
+      img.onload = () => {
+        const origW = img.width;
+        const origH = img.height;
+        setUploadedDimensions(`${origW} × ${origH} px`);
+
+        // Otimização inteligente se imagem for muito grande para manter DB leve e rápido
+        const MAX_W = 1920;
+        const MAX_H = 1080;
+        let targetW = origW;
+        let targetH = origH;
+
+        if (targetW > MAX_W || targetH > MAX_H) {
+          const ratio = Math.min(MAX_W / targetW, MAX_H / targetH);
+          targetW = Math.round(targetW * ratio);
+          targetH = Math.round(targetH * ratio);
+        }
+
+        const canvas = document.createElement("canvas");
+        canvas.width = targetW;
+        canvas.height = targetH;
+        const ctx = canvas.getContext("2d");
+        if (ctx) {
+          ctx.drawImage(img, 0, 0, targetW, targetH);
+          const mimeType = file.type === "image/png" ? "image/png" : "image/webp";
+          const optimizedData = canvas.toDataURL(mimeType, 0.92);
+          setSponsorImageUrl(optimizedData);
+        } else {
+          setSponsorImageUrl(rawDataUrl);
+        }
+        setIsProcessingImage(false);
+      };
+      img.onerror = () => {
+        setSponsorImageUrl(rawDataUrl);
+        setIsProcessingImage(false);
+      };
+      img.src = rawDataUrl;
+    };
+    reader.onerror = () => setIsProcessingImage(false);
+    reader.readAsDataURL(file);
+  }
+
+  function clearSponsorImage() {
+    setSponsorImageUrl("");
+    setUploadedFileName("");
+    setUploadedFileSize("");
+    setUploadedDimensions("");
+  }
 
   // Estado para Comunicado Geral (Notificação de Pista / Treino / Corrida)
   const [broadcastTitle, setBroadcastTitle] = useState("");
@@ -1532,17 +1626,88 @@ export function AdminClient({
 
       {/* Painel de Banners de Patrocinadores Oficiais */}
       <section className="rounded-2xl border border-motorsport-border bg-motorsport-surface p-6">
-        <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2">
             <ImageIcon className="h-5 w-5 text-amber-400" />
             <h2 className="font-display text-base font-bold uppercase text-white">
               Gerenciamento de Banners de Patrocinadores Oficiais
             </h2>
           </div>
-          <span className="text-[11px] text-slate-400">
-            Insira imagens de patrocinadores nos locais estratégicos do site (Home, Campeonato, Corridas, Escuderias e Rodapé).
-          </span>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setShowDimensionGuide(!showDimensionGuide)}
+              className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition ${
+                showDimensionGuide
+                  ? "border-amber-500 bg-amber-500/20 text-amber-300"
+                  : "border-motorsport-border bg-[#08090E] text-slate-300 hover:border-slate-500 hover:text-white"
+              }`}
+            >
+              <Maximize2 className="h-3.5 w-3.5" />
+              <span>{showDimensionGuide ? "Ocultar Guia de Dimensões" : "Guia de Dimensões dos Banners (5 Locais)"}</span>
+            </button>
+          </div>
         </div>
+
+        {/* Guia Expansível de Dimensões para todos os 5 locais */}
+        {showDimensionGuide && (
+          <div className="mb-6 rounded-xl border border-amber-500/30 bg-[#07090F] p-4 text-xs">
+            <div className="mb-3 flex items-center justify-between border-b border-motorsport-border pb-2">
+              <div className="flex items-center gap-2">
+                <Info className="h-4 w-4 text-amber-400" />
+                <span className="font-display text-xs font-bold uppercase tracking-wider text-amber-400">
+                  Especificações Técnicas de Dimensões por Local do Site
+                </span>
+              </div>
+              <span className="text-[10px] text-slate-400">Dimensões oficiais para designers e patrocinadores</span>
+            </div>
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              {(Object.keys(SPONSOR_SLOT_GUIDES) as SponsorSlot[]).map((slotKey) => {
+                const guide = SPONSOR_SLOT_GUIDES[slotKey];
+                const isSelected = sponsorSlot === slotKey;
+                return (
+                  <div
+                    key={slotKey}
+                    onClick={() => setSponsorSlot(slotKey)}
+                    className={`cursor-pointer rounded-lg border p-3 transition ${
+                      isSelected
+                        ? "border-amber-500 bg-amber-500/10 shadow-lg shadow-amber-500/10"
+                        : "border-motorsport-border/80 bg-[#0B0E17] hover:border-slate-600"
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-1 mb-1">
+                      <span className="font-display text-[11px] font-bold uppercase text-white truncate">
+                        {guide.title}
+                      </span>
+                      {isSelected && (
+                        <span className="rounded bg-amber-500/20 px-1.5 py-0.2 font-mono text-[9px] font-bold text-amber-300 border border-amber-500/30">
+                          Selecionado
+                        </span>
+                      )}
+                    </div>
+                    <div className="space-y-1 text-[11px] text-slate-300">
+                      <div>
+                        <span className="text-slate-400">Recomendado: </span>
+                        <strong className="text-amber-400 font-mono">{guide.recommendedDimensions}</strong>
+                      </div>
+                      <div>
+                        <span className="text-slate-400">Proporção: </span>
+                        <span>{guide.aspectRatio}</span>
+                      </div>
+                      <div>
+                        <span className="text-slate-400">Formato: </span>
+                        <span>{guide.idealFormat}</span>
+                      </div>
+                      <p className="mt-1 text-[10px] text-slate-400 leading-tight">
+                        {guide.description}
+                      </p>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
 
         <div className="grid gap-6 lg:grid-cols-12">
           {/* Formulário de Inserção de Novo Patrocinador */}
@@ -1553,6 +1718,10 @@ export function AdminClient({
             <form
               onSubmit={(e) => {
                 e.preventDefault();
+                if (!sponsorImageUrl) {
+                  setError("Envie uma imagem do computador ou informe a URL do banner.");
+                  return;
+                }
                 callAdminApi(
                   {
                     action: "ADD_SPONSOR",
@@ -1565,11 +1734,11 @@ export function AdminClient({
                   `Patrocinador '${sponsorName}' adicionado com sucesso!`
                 );
                 setSponsorName("");
-                setSponsorImageUrl("");
+                clearSponsorImage();
                 setSponsorTagline("");
                 setSponsorTargetUrl("");
               }}
-              className="space-y-3 text-xs"
+              className="space-y-3.5 text-xs"
             >
               <div>
                 <label className="mb-1 block font-semibold uppercase text-slate-300">
@@ -1581,7 +1750,7 @@ export function AdminClient({
                   value={sponsorName}
                   onChange={(e) => setSponsorName(e.target.value)}
                   placeholder="Ex: Banco Diplomacia / Pirelli / Petrobras"
-                  className="w-full rounded-lg border border-motorsport-border bg-[#08090E] px-3 py-2 text-white"
+                  className="w-full rounded-lg border border-motorsport-border bg-[#08090E] px-3 py-2 text-white placeholder-slate-500 focus:border-amber-500 focus:outline-none"
                 />
               </div>
 
@@ -1592,7 +1761,7 @@ export function AdminClient({
                 <select
                   value={sponsorSlot}
                   onChange={(e) => setSponsorSlot(e.target.value as SponsorSlot)}
-                  className="w-full rounded-lg border border-motorsport-border bg-[#08090E] px-3 py-2 text-white"
+                  className="w-full rounded-lg border border-motorsport-border bg-[#08090E] px-3 py-2 text-white focus:border-amber-500 focus:outline-none"
                 >
                   {(Object.keys(SPONSOR_SLOT_LABELS) as SponsorSlot[]).map(
                     (slotKey) => (
@@ -1602,32 +1771,168 @@ export function AdminClient({
                     )
                   )}
                 </select>
+
+                {/* Card de especificações técnicas do slot selecionado */}
+                {SPONSOR_SLOT_GUIDES[sponsorSlot] && (
+                  <div className="mt-2 rounded-lg border border-amber-500/20 bg-amber-500/5 p-2.5 text-[11px] text-slate-300">
+                    <div className="flex items-center gap-1.5 font-bold text-amber-400">
+                      <Info className="h-3.5 w-3.5 shrink-0" />
+                      <span>Dimensões para {SPONSOR_SLOT_GUIDES[sponsorSlot].title}:</span>
+                    </div>
+                    <div className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5">
+                      <span>
+                        Resolução: <strong className="font-mono text-white">{SPONSOR_SLOT_GUIDES[sponsorSlot].recommendedDimensions}</strong>
+                      </span>
+                      <span>
+                        Proporção: <strong className="text-white">{SPONSOR_SLOT_GUIDES[sponsorSlot].aspectRatio}</strong>
+                      </span>
+                      <span>
+                        Formato ideal: <strong className="text-white">{SPONSOR_SLOT_GUIDES[sponsorSlot].idealFormat}</strong>
+                      </span>
+                    </div>
+                  </div>
+                )}
               </div>
 
+              {/* Seletor de Origem da Imagem: Upload vs URL */}
               <div>
-                <label className="mb-1 block font-semibold uppercase text-slate-300">
-                  URL da Imagem do Banner
-                </label>
-                <input
-                  type="url"
-                  required
-                  value={sponsorImageUrl}
-                  onChange={(e) => setSponsorImageUrl(e.target.value)}
-                  placeholder="https://exemplo.com/banner-patrocinador.png"
-                  className="w-full rounded-lg border border-motorsport-border bg-[#08090E] px-3 py-2 text-white"
-                />
+                <div className="mb-1.5 flex items-center justify-between">
+                  <label className="font-semibold uppercase text-slate-300">
+                    Imagem do Banner / Logotipo
+                  </label>
+                  <div className="flex rounded-lg border border-motorsport-border bg-[#08090E] p-0.5 text-[10px]">
+                    <button
+                      type="button"
+                      onClick={() => setSponsorImageSource("UPLOAD")}
+                      className={`inline-flex items-center gap-1 rounded px-2 py-0.5 font-bold transition ${
+                        sponsorImageSource === "UPLOAD"
+                          ? "bg-amber-500 text-black"
+                          : "text-slate-400 hover:text-white"
+                      }`}
+                    >
+                      <Upload className="h-3 w-3" />
+                      <span>Enviar Arquivo</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setSponsorImageSource("URL")}
+                      className={`inline-flex items-center gap-1 rounded px-2 py-0.5 font-bold transition ${
+                        sponsorImageSource === "URL"
+                          ? "bg-amber-500 text-black"
+                          : "text-slate-400 hover:text-white"
+                      }`}
+                    >
+                      <LinkIcon className="h-3 w-3" />
+                      <span>Inserir URL</span>
+                    </button>
+                  </div>
+                </div>
+
+                {sponsorImageSource === "UPLOAD" ? (
+                  <div className="space-y-2">
+                    <label className="relative flex min-h-[96px] cursor-pointer flex-col items-center justify-center rounded-xl border border-dashed border-motorsport-border bg-[#08090E] p-4 text-center transition hover:border-amber-500/70 hover:bg-black/60">
+                      <input
+                        type="file"
+                        accept="image/png,image/jpeg,image/webp,image/svg+xml"
+                        className="sr-only"
+                        onChange={(e) => {
+                          const file = e.target.files?.[0];
+                          if (file) handleSponsorFileChange(file);
+                        }}
+                      />
+                      {isProcessingImage ? (
+                        <div className="flex items-center gap-2 text-amber-400 font-semibold">
+                          <span className="h-4 w-4 animate-spin rounded-full border-2 border-amber-400 border-t-transparent" />
+                          <span>Otimizando imagem para o portal...</span>
+                        </div>
+                      ) : uploadedFileName ? (
+                        <div className="flex flex-col items-center gap-1">
+                          <div className="flex items-center gap-1.5 text-emerald-400 font-bold">
+                            <Check className="h-4 w-4" />
+                            <span>Arquivo selecionado: {uploadedFileName}</span>
+                          </div>
+                          <span className="text-[10px] text-slate-400">
+                            {uploadedFileSize} • {uploadedDimensions} — Clique para substituir
+                          </span>
+                        </div>
+                      ) : (
+                        <div className="flex flex-col items-center gap-1.5 text-slate-400">
+                          <div className="flex h-8 w-8 items-center justify-center rounded-lg border border-slate-700 bg-slate-800/60 text-slate-300">
+                            <Upload className="h-4 w-4" />
+                          </div>
+                          <div className="text-slate-200 font-bold">
+                            Clique ou arraste a imagem do patrocinador aqui
+                          </div>
+                          <div className="text-[10px] text-slate-400">
+                            Suporta PNG, JPG, WEBP e SVG (otimização e preservação de transparência automáticas)
+                          </div>
+                        </div>
+                      )}
+                    </label>
+
+                    {uploadedFileName && (
+                      <div className="flex items-center justify-between px-1 text-[11px]">
+                        <span className="text-slate-400">
+                          Dimensões detectadas: <strong className="font-mono text-white">{uploadedDimensions}</strong>
+                        </span>
+                        <button
+                          type="button"
+                          onClick={clearSponsorImage}
+                          className="text-red-400 hover:underline hover:text-red-300 font-semibold"
+                        >
+                          Remover Imagem
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                ) : (
+                  <div className="space-y-1.5">
+                    <input
+                      type="url"
+                      value={sponsorImageUrl}
+                      onChange={(e) => {
+                        setSponsorImageUrl(e.target.value);
+                        setUploadedFileName("");
+                        setUploadedFileSize("");
+                        setUploadedDimensions("");
+                      }}
+                      placeholder="https://exemplo.com/banner-patrocinador.png"
+                      className="w-full rounded-lg border border-motorsport-border bg-[#08090E] px-3 py-2 text-white placeholder-slate-500 focus:border-amber-500 focus:outline-none"
+                    />
+                    <div className="text-[10px] text-slate-400">
+                      Cole um link direto para a imagem hospedada (PNG, JPG, WEBP, SVG).
+                    </div>
+                  </div>
+                )}
               </div>
 
+              {/* Preview Dinâmico do Banner no estilo do slot selecionado */}
               {sponsorImageUrl && (
-                <div className="relative h-24 w-full overflow-hidden rounded-lg border border-motorsport-border bg-black/50">
-                  <img
-                    src={sponsorImageUrl}
-                    alt="Preview do Patrocinador"
-                    className="h-full w-full object-contain"
-                    onError={(e) => {
-                      (e.target as HTMLElement).style.display = "none";
-                    }}
-                  />
+                <div>
+                  <div className="mb-1 flex items-center justify-between text-[11px] text-slate-400">
+                    <span className="font-semibold uppercase text-slate-300">Prévia de Exibição</span>
+                    <span className="text-[10px] text-amber-400 font-mono">
+                      {sponsorSlot === "GLOBAL_PARTNERS" ? "Modo Logotipo Contido" : "Modo Banner Panorâmico"}
+                    </span>
+                  </div>
+                  <div
+                    className={`relative w-full overflow-hidden rounded-xl border border-motorsport-border bg-black/60 p-2 flex items-center justify-center ${
+                      sponsorSlot === "GLOBAL_PARTNERS" ? "h-24" : "h-32"
+                    }`}
+                  >
+                    <img
+                      src={sponsorImageUrl}
+                      alt="Preview do Patrocinador"
+                      className={`max-h-full ${
+                        sponsorSlot === "GLOBAL_PARTNERS"
+                          ? "max-w-full object-contain"
+                          : "w-full object-cover rounded-lg"
+                      }`}
+                      onError={(e) => {
+                        (e.target as HTMLElement).style.display = "none";
+                      }}
+                    />
+                  </div>
                 </div>
               )}
 
@@ -1640,7 +1945,7 @@ export function AdminClient({
                   value={sponsorTagline}
                   onChange={(e) => setSponsorTagline(e.target.value)}
                   placeholder="Ex: Fornecedor Oficial da Temporada I"
-                  className="w-full rounded-lg border border-motorsport-border bg-[#08090E] px-3 py-2 text-white"
+                  className="w-full rounded-lg border border-motorsport-border bg-[#08090E] px-3 py-2 text-white placeholder-slate-500 focus:border-amber-500 focus:outline-none"
                 />
               </div>
 
@@ -1653,16 +1958,16 @@ export function AdminClient({
                   value={sponsorTargetUrl}
                   onChange={(e) => setSponsorTargetUrl(e.target.value)}
                   placeholder="https://..."
-                  className="w-full rounded-lg border border-motorsport-border bg-[#08090E] px-3 py-2 text-white"
+                  className="w-full rounded-lg border border-motorsport-border bg-[#08090E] px-3 py-2 text-white placeholder-slate-500 focus:border-amber-500 focus:outline-none"
                 />
               </div>
 
               <button
                 type="submit"
-                disabled={loading}
+                disabled={loading || isProcessingImage}
                 className="w-full rounded-xl bg-amber-500 py-2.5 font-bold uppercase text-black transition hover:bg-amber-400 disabled:opacity-50"
               >
-                Publicar Banner de Patrocinador
+                {isProcessingImage ? "Processando Imagem..." : "Publicar Banner de Patrocinador"}
               </button>
             </form>
           </div>
@@ -1703,6 +2008,17 @@ export function AdminClient({
                           <div className="mt-0.5 text-[10px] text-slate-400 truncate">
                             {sp.tagline}
                           </div>
+                        )}
+                        {sp.targetUrl && (
+                          <a
+                            href={sp.targetUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="mt-1 inline-flex items-center gap-1 text-[10px] text-slate-400 hover:text-amber-400 hover:underline"
+                          >
+                            <ExternalLink className="h-3 w-3" />
+                            <span className="truncate max-w-[200px]">{sp.targetUrl}</span>
+                          </a>
                         )}
                       </div>
                     </div>
