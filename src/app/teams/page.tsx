@@ -13,6 +13,7 @@ import {
   parseCarVisualConfig,
 } from "@/lib/car-visuals";
 import { getSponsors } from "@/lib/sponsors";
+import { getNotificationsStore } from "@/lib/notifications";
 import {
   Shield,
   Users,
@@ -29,13 +30,28 @@ export const dynamic = "force-dynamic";
 
 export default async function TeamsPage() {
   const isAdmin = isAdminAuthenticated();
-  const [activeUser, activeSeason, sponsors] = await Promise.all([
+  const [activeUser, activeSeason, sponsors, notificationsStore] = await Promise.all([
     getActiveUser(),
     prisma.season.findFirst({
       where: { status: "ACTIVE" },
     }),
     getSponsors(),
+    getNotificationsStore(),
   ]);
+
+  const pendingTeamJoinRequestTeamIds = activeUser?.driver
+    ? new Set(
+        notificationsStore
+          .filter(
+            (n) =>
+              n.type === "TEAM_JOIN_REQUEST" &&
+              n.actionStatus === "PENDING" &&
+              n.invitationData?.driverId === activeUser.driver?.id
+          )
+          .map((n) => n.targetTeamId)
+          .filter(Boolean) as string[]
+      )
+    : new Set<string>();
 
   const allTeams = await prisma.team.findMany({
     include: {
@@ -465,6 +481,10 @@ export default async function TeamsPage() {
                           )
                       )}
                       hasDriverProfile={Boolean(activeUser?.driver)}
+                      isLoggedIn={Boolean(activeUser)}
+                      isOwner={isOwner}
+                      hasPendingRequest={pendingTeamJoinRequestTeamIds.has(team.id)}
+                      currentTeamName={activeUser?.driver?.team?.name}
                     />
                     {isOwner && (
                       <TeamCarCustomizerModal

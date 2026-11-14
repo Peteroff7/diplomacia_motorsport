@@ -41,7 +41,7 @@ export default async function AdminPage() {
         orderBy: { roundNumber: "asc" },
       }),
       prisma.driver.findMany({
-        include: { team: true },
+        include: { team: true, user: true },
         orderBy: { number: "asc" },
       }),
       prisma.circuit.findMany({
@@ -63,7 +63,13 @@ export default async function AdminPage() {
       isAdmin
         ? prisma.user.findMany({
             where: { role: { not: "ADMIN" } },
-            select: { id: true, name: true, role: true },
+            select: {
+              id: true,
+              name: true,
+              email: true,
+              role: true,
+              driver: { select: { id: true, name: true, number: true } },
+            },
             orderBy: { name: "asc" },
           })
         : Promise.resolve([]),
@@ -125,6 +131,9 @@ export default async function AdminPage() {
         teamName: d.team?.shortName || "FREE",
         availablePoints: isAdmin ? d.availablePoints : undefined,
         level: d.level,
+        userId: d.userId,
+        userName: d.user?.name,
+        userEmail: d.user?.email,
       }))}
       circuits={circuits.map((c) => ({
         id: c.id,
@@ -134,7 +143,14 @@ export default async function AdminPage() {
         city: c.city,
       }))}
       sponsors={sponsors}
-      users={users}
+      users={users.map((u) => ({
+        id: u.id,
+        name: u.name,
+        email: u.email,
+        role: u.role,
+        driverId: u.driver?.id,
+        driverName: u.driver ? `#${u.driver.number} ${u.driver.name}` : undefined,
+      }))}
       auditLogs={
         isAdmin
           ? auditLogs.map((log) => ({

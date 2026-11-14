@@ -42,6 +42,7 @@ import {
   Maximize2,
   ExternalLink,
   Award,
+  Users,
 } from "lucide-react";
 
 interface AdminTeamRequestRow {
@@ -84,6 +85,9 @@ interface AdminDriverOption {
   teamName: string;
   availablePoints?: number;
   level?: number;
+  userId?: string | null;
+  userName?: string | null;
+  userEmail?: string | null;
 }
 
 interface AdminCircuitOption {
@@ -109,7 +113,10 @@ interface AuditLogRow {
 interface AdminUserRow {
   id: string;
   name: string;
+  email?: string;
   role: string;
+  driverId?: string | null;
+  driverName?: string | null;
 }
 
 interface AdminClientProps {
@@ -218,6 +225,39 @@ export function AdminClient({
   const [pointsMode, setPointsMode] = useState<"ADD" | "SET">("ADD");
   const [pointsAmount, setPointsAmount] = useState("2");
   const [pointsReason, setPointsReason] = useState("");
+
+  // Estado de Vínculo de Piloto a Conta de Usuário
+  const [linkDriverId, setLinkDriverId] = useState(drivers[0]?.id || "");
+  const [linkUserId, setLinkUserId] = useState(drivers[0]?.userId || "");
+
+  async function handleLinkDriverUser(e: React.FormEvent) {
+    e.preventDefault();
+    setLoading(true);
+    setError("");
+    setSuccess("");
+    try {
+      const res = await fetch("/api/admin", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "LINK_DRIVER_USER",
+          driverId: linkDriverId,
+          targetUserId: linkUserId || null,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setError(data.error || "Erro ao vincular piloto.");
+      } else {
+        setSuccess(data.message || "Vínculo atualizado com sucesso!");
+        router.refresh();
+      }
+    } catch {
+      setError("Erro de rede ao vincular piloto.");
+    } finally {
+      setLoading(false);
+    }
+  }
 
   // Estado de Banners de Patrocinadores
   const [sponsorName, setSponsorName] = useState("");
@@ -1043,6 +1083,90 @@ export function AdminClient({
               </form>
             )}
           </div>
+        </div>
+
+        {/* Card 3: Vincular / Desvincular Piloto a Conta de Jogador */}
+        <div className="mt-6 rounded-xl border border-motorsport-border bg-[#0B0E17] p-5">
+          <div className="mb-4 flex items-center justify-between border-b border-motorsport-border/60 pb-3">
+            <div className="flex items-center gap-2">
+              <Users className="h-4 w-4 text-emerald-400" />
+              <h3 className="font-display text-sm font-bold uppercase text-white">
+                3. Gerenciamento de Vínculo: Pilotos & Contas de Usuário
+              </h3>
+            </div>
+            <span className="font-mono text-[10px] text-slate-400">
+              Correção de superlicenças e contas
+            </span>
+          </div>
+
+          <p className="mb-4 text-xs text-slate-400">
+            Vincule perfis de pilotos oficiais a contas registradas de jogadores ou desvincule pilotos órfãos. Garante que o jogador correto tenha acesso para pedir vagas em escuderias e evoluir atributos.
+          </p>
+
+          <form onSubmit={handleLinkDriverUser} className="space-y-4">
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div>
+                <label className="mb-1 block font-semibold uppercase text-slate-300 text-xs">
+                  Piloto Oficial
+                </label>
+                <select
+                  value={linkDriverId}
+                  onChange={(e) => {
+                    const id = e.target.value;
+                    setLinkDriverId(id);
+                    const drv = drivers.find((d) => d.id === id);
+                    setLinkUserId(drv?.userId || "");
+                  }}
+                  className="w-full rounded-lg border border-motorsport-border bg-[#08090E] px-3 py-2 text-white text-xs font-mono"
+                >
+                  {drivers.map((d) => (
+                    <option key={d.id} value={d.id}>
+                      #{d.number} {d.name} ({d.code}) • {d.teamName} [Conta: {d.userName || "NENHUMA"}]
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="mb-1 block font-semibold uppercase text-slate-300 text-xs">
+                  Conta de Usuário / Jogador
+                </label>
+                <select
+                  value={linkUserId}
+                  onChange={(e) => setLinkUserId(e.target.value)}
+                  className="w-full rounded-lg border border-motorsport-border bg-[#08090E] px-3 py-2 text-white text-xs font-mono"
+                >
+                  <option value="">(Nenhuma conta - Desvincular Piloto)</option>
+                  {(users || []).map((u) => (
+                    <option key={u.id} value={u.id}>
+                      {u.name} ({u.email || u.id}) {u.driverName ? `• Já tem piloto: ${u.driverName}` : "• Sem piloto"}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+              <span className="text-[11px] text-slate-400">
+                {linkUserId ? (
+                  <span>
+                    O piloto selecionado será vinculado à conta de usuário escolhida.
+                  </span>
+                ) : (
+                  <span className="text-amber-400">
+                    Atenção: nenhuma conta selecionada. O piloto ficará desvinculado (sem conta de acesso).
+                  </span>
+                )}
+              </span>
+              <button
+                type="submit"
+                disabled={loading}
+                className="rounded-xl bg-emerald-600 px-5 py-2 font-bold uppercase text-white transition hover:bg-emerald-500 disabled:opacity-50 text-xs"
+              >
+                Salvar Vínculo do Piloto
+              </button>
+            </div>
+          </form>
         </div>
       </section>
       )}

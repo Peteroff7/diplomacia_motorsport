@@ -884,6 +884,94 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ success: true, driver: updated });
     }
 
+    if (action === "LINK_DRIVER_USER") {
+      const { driverId, targetUserId } = body;
+      if (!driverId) {
+        return NextResponse.json(
+          { error: "driverId é obrigatório." },
+          { status: 400 }
+        );
+      }
+
+      const driver = await prisma.driver.findUnique({
+        where: { id: driverId },
+        include: { user: true },
+      });
+      if (!driver) {
+        return NextResponse.json(
+          { error: "Piloto não encontrado." },
+          { status: 404 }
+        );
+      }
+
+      if (targetUserId) {
+        const targetUser = await prisma.user.findUnique({
+          where: { id: targetUserId },
+          include: { driver: true },
+        });
+        if (!targetUser) {
+          return NextResponse.json(
+            { error: "Conta de usuário de destino não encontrada." },
+            { status: 404 }
+          );
+        }
+        if (targetUser.driver && targetUser.driver.id !== driver.id) {
+          return NextResponse.json(
+            {
+              error: `A conta '${targetUser.name}' já possui o piloto #${targetUser.driver.number} ${targetUser.driver.name} vinculado. Desvincule-o primeiro se desejar substituí-lo.`,
+            },
+            { status: 400 }
+          );
+        }
+
+        await prisma.driver.update({
+          where: { id: driver.id },
+          data: { userId: targetUser.id },
+        });
+
+        await prisma.auditLog.create({
+          data: {
+            adminId,
+            actionType: "LINK_DRIVER_USER",
+            targetEntity: "Driver",
+            targetId: driver.id,
+            summary: `Piloto #${driver.number} ${driver.name} vinculado ao usuário '${targetUser.name}' (${targetUser.email}).`,
+            reason: `Vínculo manual do piloto #${driver.number} à conta ${targetUser.email}`,
+            newState: JSON.stringify({
+              driverId: driver.id,
+              userId: targetUser.id,
+            }),
+          },
+        });
+
+        return NextResponse.json({
+          success: true,
+          message: `Piloto #${driver.number} ${driver.name} vinculado com sucesso à conta '${targetUser.name}'!`,
+        });
+      } else {
+        await prisma.driver.update({
+          where: { id: driver.id },
+          data: { userId: null },
+        });
+
+        await prisma.auditLog.create({
+          data: {
+            adminId,
+            actionType: "UNLINK_DRIVER_USER",
+            targetEntity: "Driver",
+            targetId: driver.id,
+            summary: `Piloto #${driver.number} ${driver.name} desvinculado de conta de usuário.`,
+            reason: "Desvinculação manual de conta de usuário",
+          },
+        });
+
+        return NextResponse.json({
+          success: true,
+          message: `Piloto #${driver.number} ${driver.name} desvinculado de conta de usuário com sucesso.`,
+        });
+      }
+    }
+
     if (action === "ADD_SPONSOR") {
       const { name, imageUrl, targetUrl, tagline, slot } = body;
       if (!name || !imageUrl || !slot) {

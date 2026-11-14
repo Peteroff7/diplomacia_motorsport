@@ -62,9 +62,19 @@ export async function POST(req: NextRequest) {
 
     let user = await getActiveUser();
 
-    // Se o formulário enviou login/senha ou não há usuário ativo (ou o usuário ativo já tem piloto),
-    // criamos ou atualizamos a conta do piloto com o login e senha informados.
-    if (login || !user || user.driver) {
+    // 1. Se o usuário já está autenticado na sessão e NÃO possui piloto cadastrado:
+    // Vincula o novo piloto diretamente à sua conta ativa!
+    if (user && !user.driver) {
+      if (password && String(password).length >= 4) {
+        await prisma.user.update({
+          where: { id: user.id },
+          data: {
+            passwordHash: String(password),
+          },
+        });
+      }
+    } else {
+      // 2. Se não está autenticado (ou já tem piloto e está criando uma nova conta):
       const normalizedLogin = String(login || "")
         .toLowerCase()
         .trim();
@@ -92,33 +102,36 @@ export async function POST(req: NextRequest) {
 
       const existingByLogin = await prisma.user.findUnique({
         where: { email: normalizedLogin },
-        include: { driver: true, ownedTeam: true },
+        include: {
+          ownedTeam: {
+            include: {
+              drivers: { include: { attributes: true } },
+              cars: true,
+            },
+          },
+          driver: {
+            include: {
+              attributes: true,
+              team: true,
+            },
+          },
+        },
       });
 
       if (existingByLogin) {
-        if (user && existingByLogin.id === user.id && !existingByLogin.driver) {
-          await prisma.user.update({
-            where: { id: user.id },
-            data: {
-              name: String(name).trim(),
-              passwordHash: String(password),
-            },
-          });
-        } else {
+        if (existingByLogin.driver) {
           return NextResponse.json(
-            { error: "Já existe um cadastro utilizando este login." },
+            { error: "Esta conta já possui um piloto oficial cadastrado." },
             { status: 400 }
           );
         }
-      } else if (user && !user.driver && !user.passwordHash) {
-        await prisma.user.update({
-          where: { id: user.id },
-          data: {
-            name: String(name).trim(),
-            email: normalizedLogin,
-            passwordHash: String(password),
-          },
-        });
+        if (existingByLogin.passwordHash && existingByLogin.passwordHash !== password) {
+          return NextResponse.json(
+            { error: "Já existe uma conta com este login. Digite a senha correta para vincular seu piloto." },
+            { status: 401 }
+          );
+        }
+        user = existingByLogin;
       } else {
         const createdUser = await prisma.user.create({
           data: {
@@ -154,7 +167,7 @@ export async function POST(req: NextRequest) {
 
     if (user.driver) {
       return NextResponse.json(
-        { error: "Você já possui um perfil permanente de piloto cadastrado." },
+        { error: "Você já possui um perfil permanente de piloto cadastrado nesta conta." },
         { status: 400 }
       );
     }

@@ -62,6 +62,16 @@ export async function saveNotificationsStore(
   // Limita o histórico aos últimos 200 itens para performance máxima
   const trimmed = items.slice(0, 200);
   const payload = JSON.stringify(trimmed);
+
+  // Garante um adminId válido cadastrado na tabela User para respeitar a foreign key
+  let admin = await prisma.user.findFirst({
+    where: { role: "ADMIN" },
+  });
+  if (!admin) {
+    admin = await prisma.user.findFirst();
+  }
+  const validAdminId = admin ? admin.id : "user-admin";
+
   await prisma.auditLog.upsert({
     where: { id: NOTIFICATIONS_CONFIG_RECORD_ID },
     update: {
@@ -70,7 +80,7 @@ export async function saveNotificationsStore(
     },
     create: {
       id: NOTIFICATIONS_CONFIG_RECORD_ID,
-      adminId: "system",
+      adminId: validAdminId,
       actionType: "NOTIFICATIONS_CONFIG",
       targetEntity: "Notification",
       targetId: "global",

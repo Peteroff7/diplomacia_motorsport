@@ -6,6 +6,8 @@ import { getActiveUser, isAdminAuthenticated } from "@/lib/session";
 import { formatTotalRaceTime } from "@/engine/simulator";
 import { F1CarVisualizer } from "@/components/F1CarVisualizer";
 import { TeamCarCustomizerModal } from "@/components/TeamCarCustomizerModal";
+import { RequestJoinTeamButton } from "@/components/RequestJoinTeamButton";
+import { getNotificationsStore } from "@/lib/notifications";
 import {
   getTeamFontColorHex,
   parseCarVisualConfig,
@@ -30,7 +32,10 @@ export default async function TeamDetailPage({
   params: { id: string };
 }) {
   const isAdmin = isAdminAuthenticated();
-  const activeUser = await getActiveUser();
+  const [activeUser, notificationsStore] = await Promise.all([
+    getActiveUser(),
+    getNotificationsStore(),
+  ]);
   const team = await prisma.team.findUnique({
     where: { id: params.id },
     include: {
@@ -69,6 +74,21 @@ export default async function TeamDetailPage({
   const currentCar = team.cars[0];
   const currentStanding = team.standings[0];
   const isOwner = Boolean(activeUser && activeUser.id === team.ownerId);
+  const titularCount = team.drivers.filter((d) => d.isTitular).length;
+  const isAlreadyMember = Boolean(
+    activeUser?.driver &&
+      team.drivers.some((d) => d.id === activeUser.driver?.id)
+  );
+  const hasPendingRequest = Boolean(
+    activeUser?.driver &&
+      notificationsStore.some(
+        (n) =>
+          n.type === "TEAM_JOIN_REQUEST" &&
+          n.actionStatus === "PENDING" &&
+          n.targetTeamId === team.id &&
+          n.invitationData?.driverId === activeUser.driver?.id
+      )
+  );
   const canViewBudget = Boolean(
     activeUser &&
       (activeUser.id === team.ownerId ||
@@ -323,6 +343,53 @@ export default async function TeamDetailPage({
                 </div>
               </Link>
             ))}
+
+            {Array.from({ length: Math.max(0, 2 - titularCount) }).map((_, i) => {
+              const seatNum = titularCount + i + 1;
+              return (
+                <div
+                  key={`open-seat-${seatNum}`}
+                  className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 rounded-xl border border-dashed border-emerald-500/40 bg-emerald-950/15 p-4 transition hover:border-emerald-500/60"
+                >
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <span className="font-mono text-[10px] font-bold uppercase text-emerald-400">
+                        Cockpit #{seatNum} • Vaga Aberta
+                      </span>
+                      <span className="rounded bg-emerald-500/20 px-1.5 py-0.5 font-mono text-[9px] font-bold uppercase text-emerald-300">
+                        Vaga Disponível
+                      </span>
+                    </div>
+                    <div className="mt-0.5 font-display text-sm font-bold uppercase text-white">
+                      Vaga para Piloto Titular
+                    </div>
+                    <p className="mt-0.5 text-xs text-slate-400">
+                      Cockpit disponível para contratação oficial nesta escuderia.
+                    </p>
+                  </div>
+
+                  <div>
+                    <RequestJoinTeamButton
+                      teamId={team.id}
+                      teamName={team.name}
+                      hasOpenSeat={true}
+                      isAlreadyMember={isAlreadyMember}
+                      hasDriverProfile={Boolean(activeUser?.driver)}
+                      isLoggedIn={Boolean(activeUser)}
+                      isOwner={isOwner}
+                      hasPendingRequest={hasPendingRequest}
+                      currentTeamName={activeUser?.driver?.team?.name}
+                    />
+                  </div>
+                </div>
+              );
+            })}
+
+            {titularCount >= 2 && (
+              <div className="rounded-lg border border-slate-800/80 bg-[#08090E] p-2.5 text-center text-xs text-slate-400 font-mono">
+                ✓ Grid de Pilotos Titulares Completo (2/2)
+              </div>
+            )}
           </div>
         </div>
 

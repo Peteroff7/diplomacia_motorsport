@@ -172,18 +172,32 @@ export async function POST(req: NextRequest) {
 
     // 5. Piloto SOLICITA entrada em escuderia (TEAM_JOIN_REQUEST)
     if (action === "REQUEST_JOIN_TEAM") {
+      if (!user) {
+        return NextResponse.json(
+          { error: "Você precisa estar conectado à sua conta para solicitar vaga." },
+          { status: 401 }
+        );
+      }
+
       if (!user?.driver) {
         return NextResponse.json(
-          { error: "Você precisa ter um perfil de piloto para solicitar entrada em uma escuderia." },
+          {
+            error:
+              "Você precisa ter um perfil de piloto cadastrado para solicitar vaga em uma escuderia. Inscreva-se na aba Pilotos.",
+          },
           { status: 400 }
         );
       }
 
       const driver = await prisma.driver.findUnique({
         where: { id: user.driver.id },
+        include: { team: true },
       });
       if (!driver) {
-        return NextResponse.json({ error: "Piloto não encontrado." }, { status: 404 });
+        return NextResponse.json(
+          { error: "Perfil de piloto não encontrado." },
+          { status: 404 }
+        );
       }
 
       const team = await prisma.team.findUnique({
@@ -192,19 +206,29 @@ export async function POST(req: NextRequest) {
       });
 
       if (!team) {
-        return NextResponse.json({ error: "Escuderia não encontrada." }, { status: 404 });
+        return NextResponse.json(
+          { error: "Escuderia não encontrada." },
+          { status: 404 }
+        );
       }
 
       if (team.status !== "APPROVED") {
         return NextResponse.json(
-          { error: "Esta escuderia ainda não está oficialmente aprovada." },
+          { error: "Esta escuderia ainda não está oficialmente homologada no grid." },
+          { status: 400 }
+        );
+      }
+
+      if (team.ownerId === user.id) {
+        return NextResponse.json(
+          { error: "Você é o proprietário desta escuderia. Gerencie seus pilotos diretamente na Garagem." },
           { status: 400 }
         );
       }
 
       if (driver.teamId === team.id) {
         return NextResponse.json(
-          { error: "Você já faz parte desta escuderia." },
+          { error: "Você já faz parte desta escuderia como piloto titular." },
           { status: 400 }
         );
       }
@@ -212,15 +236,38 @@ export async function POST(req: NextRequest) {
       const titularCount = team.drivers.filter((d) => d.isTitular).length;
       if (titularCount >= 2) {
         return NextResponse.json(
-          { error: "Esta escuderia já está com o grid de 2 pilotos completo." },
+          { error: "Esta escuderia já está com o grid completo de 2 pilotos titulares." },
           { status: 400 }
         );
       }
 
+      const store = await getNotificationsStore();
+      const existingPending = store.find(
+        (n) =>
+          n.type === "TEAM_JOIN_REQUEST" &&
+          n.actionStatus === "PENDING" &&
+          n.targetTeamId === team.id &&
+          n.invitationData?.driverId === driver.id
+      );
+      if (existingPending) {
+        return NextResponse.json(
+          {
+            error:
+              "Você já possui uma solicitação pendente para esta escuderia. Aguarde a análise do proprietário.",
+          },
+          { status: 400 }
+        );
+      }
+
+      const isTransfer = Boolean(driver.teamId && driver.team);
       const notif = await createNotification({
         type: "TEAM_JOIN_REQUEST",
-        title: `Solicitação de Vaga: #${driver.number} ${driver.name}`,
-        message: `O piloto #${driver.number} ${driver.name} (${driver.code}) solicitou entrar na sua escuderia ${team.name}. Você pode aprovar ou rejeitar a entrada.`,
+        title: isTransfer
+          ? `Pedido de Transferência: #${driver.number} ${driver.name}`
+          : `Solicitação de Vaga: #${driver.number} ${driver.name}`,
+        message: isTransfer
+          ? `O piloto #${driver.number} ${driver.name} (${driver.code}), atualmente na ${driver.team?.name}, solicitou transferência para sua escuderia ${team.name}. Você pode aprovar ou rejeitar a entrada.`
+          : `O piloto #${driver.number} ${driver.name} (${driver.code}) solicitou entrar na sua escuderia ${team.name}. Você pode aprovar ou rejeitar a entrada.`,
         targetUserId: team.ownerId,
         targetTeamId: team.id,
         actionable: true,
@@ -239,7 +286,9 @@ export async function POST(req: NextRequest) {
 
       return NextResponse.json({
         success: true,
-        message: `Solicitação enviada ao proprietário da escuderia ${team.name}!`,
+        message: isTransfer
+          ? `Pedido de transferência enviado ao proprietário da ${team.name}!`
+          : `Solicitação enviada ao proprietário da escuderia ${team.name}!`,
         notification: notif,
       });
     }
@@ -343,6 +392,13 @@ export async function POST(req: NextRequest) {
             );
           }
 
+          const currentDriver = await prisma.driver.findUnique({
+            where: { id: invData.driverId },
+            include: { team: true },
+          });
+
+          const previousTeam = currentDriver?.team;
+
           // Associa o piloto à escuderia
           await prisma.driver.update({
             where: { id: invData.driverId },
@@ -359,6 +415,17 @@ export async function POST(req: NextRequest) {
             message: `Parabéns! O proprietário da ${invData.teamName} aprovou sua solicitação de entrada. Você agora é piloto titular oficial da equipe!`,
             targetUserId: invData.driverUserId,
           });
+
+          // Se veio de outra escuderia (transferência), notifica a escuderia anterior
+          if (previousTeam && previousTeam.id !== team.id) {
+            await createNotification({
+              type: "DRIVER_LEFT_TEAM",
+              title: `Transferência: #${invData.driverNumber} ${invData.driverName}`,
+              message: `O piloto #${invData.driverNumber} ${invData.driverName} se transferiu oficialmente para a escuderia ${team.name}. A vaga em sua equipe agora está aberta.`,
+              targetUserId: previousTeam.ownerId,
+              targetTeamId: previousTeam.id,
+            });
+          }
         } else {
           // Rejeitou a solicitação
           await createNotification({

@@ -10,6 +10,7 @@ interface CreateDriverModalProps {
   defaultName?: string;
   defaultLogin?: string;
   hasOwnedTeam?: boolean;
+  isLoggedIn?: boolean;
 }
 
 export function CreateDriverModal({
@@ -17,6 +18,7 @@ export function CreateDriverModal({
   defaultName = "",
   defaultLogin = "",
   hasOwnedTeam = false,
+  isLoggedIn = false,
 }: CreateDriverModalProps) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
@@ -115,35 +117,50 @@ export function CreateDriverModal({
                 />
               </div>
 
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <div>
-                  <label className="mb-1 block text-xs font-semibold uppercase text-slate-300">
-                    Criar Login
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    value={login}
-                    onChange={(e) => setLogin(e.target.value)}
-                    placeholder="Ex: rubinho_f1"
-                    className="w-full rounded-lg border border-motorsport-border bg-[#08090E] px-3 py-2 text-sm text-white focus:border-motorsport-red focus:outline-none"
-                  />
+              {isLoggedIn ? (
+                <div className="rounded-lg border border-slate-700/60 bg-[#08090E] p-3 text-xs text-slate-300 flex items-center justify-between">
+                  <div>
+                    <span className="text-[10px] uppercase text-slate-400 block font-mono">
+                      Conta Conectada
+                    </span>
+                    <strong className="text-white">{defaultName || "Você"}</strong>{" "}
+                    <span className="font-mono text-slate-400">({defaultLogin})</span>
+                  </div>
+                  <span className="rounded bg-emerald-500/20 px-2 py-0.5 font-mono text-[10px] font-bold text-emerald-400">
+                    Perfil Oficial Vinculado
+                  </span>
                 </div>
-                <div>
-                  <label className="mb-1 block text-xs font-semibold uppercase text-slate-300">
-                    Criar Senha
-                  </label>
-                  <input
-                    type="password"
-                    required
-                    minLength={4}
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    placeholder="Mínimo 4 caracteres"
-                    className="w-full rounded-lg border border-motorsport-border bg-[#08090E] px-3 py-2 text-sm text-white focus:border-motorsport-red focus:outline-none"
-                  />
+              ) : (
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <div>
+                    <label className="mb-1 block text-xs font-semibold uppercase text-slate-300">
+                      Criar Login
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      value={login}
+                      onChange={(e) => setLogin(e.target.value)}
+                      placeholder="Ex: rubinho_f1"
+                      className="w-full rounded-lg border border-motorsport-border bg-[#08090E] px-3 py-2 text-sm text-white focus:border-motorsport-red focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-xs font-semibold uppercase text-slate-300">
+                      Criar Senha
+                    </label>
+                    <input
+                      type="password"
+                      required
+                      minLength={4}
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      placeholder="Mínimo 4 caracteres"
+                      className="w-full rounded-lg border border-motorsport-border bg-[#08090E] px-3 py-2 text-sm text-white focus:border-motorsport-red focus:outline-none"
+                    />
+                  </div>
                 </div>
-              </div>
+              )}
 
               <div className="grid grid-cols-3 gap-3">
                 <div>

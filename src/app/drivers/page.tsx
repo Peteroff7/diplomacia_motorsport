@@ -46,6 +46,7 @@ export default async function DriversPage() {
           defaultName={!activeUser?.driver ? activeUser?.name || "" : ""}
           defaultLogin={!activeUser?.driver ? activeUser?.email || "" : ""}
           hasOwnedTeam={activeUser?.ownedTeam?.status === "APPROVED"}
+          isLoggedIn={Boolean(activeUser)}
         />
       </div>
 
