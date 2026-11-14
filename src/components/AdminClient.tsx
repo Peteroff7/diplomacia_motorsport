@@ -2018,28 +2018,20 @@ export function AdminClient({
                 )}
               </div>
 
-              {/* Preview Dinâmico do Banner no estilo do slot selecionado */}
+              {/* Preview Dinâmico do Banner */}
               {sponsorImageUrl && (
                 <div>
                   <div className="mb-1 flex items-center justify-between text-[11px] text-slate-400">
                     <span className="font-semibold uppercase text-slate-300">Prévia de Exibição</span>
                     <span className="text-[10px] text-amber-400 font-mono">
-                      {sponsorSlot === "GLOBAL_PARTNERS" ? "Modo Logotipo Contido" : "Modo Banner Panorâmico"}
+                      Banner Panorâmico
                     </span>
                   </div>
-                  <div
-                    className={`relative w-full overflow-hidden rounded-xl border border-motorsport-border bg-black/60 p-2 flex items-center justify-center ${
-                      sponsorSlot === "GLOBAL_PARTNERS" ? "h-24" : "h-32"
-                    }`}
-                  >
+                  <div className="relative h-32 w-full overflow-hidden rounded-xl border border-motorsport-border bg-black/60 p-2 flex items-center justify-center">
                     <img
                       src={sponsorImageUrl}
                       alt="Preview do Patrocinador"
-                      className={`max-h-full ${
-                        sponsorSlot === "GLOBAL_PARTNERS"
-                          ? "max-w-full object-contain"
-                          : "w-full object-cover rounded-lg"
-                      }`}
+                      className="max-h-full w-full object-cover rounded-lg"
                       onError={(e) => {
                         (e.target as HTMLElement).style.display = "none";
                       }}

@@ -59,7 +59,7 @@ export default async function RootLayout({
               <SponsorBannerDisplay
                 sponsors={sponsors}
                 slot="GLOBAL_PARTNERS"
-                placeholderTitle="Régua de Patrocinadores Oficiais • Diplomacia Motorsport"
+                placeholderTitle="Patrocinador Oficial • Diplomacia Motorsport"
               />
             </div>
           </main>

@@ -10,7 +10,7 @@ export const SPONSOR_SLOT_LABELS: Record<SponsorSlot, string> = {
   CHAMPIONSHIP_TOP: "Campeonato — Topo da Classificação",
   RACE_BROADCAST: "Corridas & Transmissão Ao Vivo — Banner de Pista",
   TEAMS_GARAGE: "Escuderias & Garagem — Parceiro Técnico",
-  GLOBAL_PARTNERS: "Rodapé Global — Régua Oficial (Todas as Páginas)",
+  GLOBAL_PARTNERS: "Rodapé Global — Banner Oficial (Todas as Páginas)",
 };
 
 export interface SponsorSlotGuide {
@@ -76,15 +76,15 @@ export const SPONSOR_SLOT_GUIDES: Record<SponsorSlot, SponsorSlotGuide> = {
   },
   GLOBAL_PARTNERS: {
     slot: "GLOBAL_PARTNERS",
-    title: "Rodapé Global — Régua Oficial",
+    title: "Rodapé Global — Banner Oficial (Todas as Páginas)",
     location: "Rodapé Global presente em todas as páginas do site",
-    recommendedDimensions: "400 × 120 px (ou 600 × 200 px)",
-    aspectRatio: "3:1 a 2:1 (Logotipo Horizontal)",
-    idealFormat: "PNG com fundo transparente ou SVG (ou WEBP transparente)",
-    renderedHeight: "80px por card (baia centralizada com object-contain)",
-    displayMode: "Grid de Logotipos Oficiais (1 a 4 colunas)",
+    recommendedDimensions: "1920 × 400 px (ou 1200 × 280 px)",
+    aspectRatio: "16:9 a 5:1 (Panorâmico Destaque)",
+    idealFormat: "WEBP, PNG ou JPG de alta resolução",
+    renderedHeight: "224px (desktop), 192px (tablet), 144px (mobile)",
+    displayMode: "Banner Destaque (Largura Total / Grid Duplo)",
     description:
-      "Régua horizontal de marcas que apoiam a competição, exibida no rodapé de cada tela do site em baia centralizada.",
+      "Espaço nobre no rodapé de todas as páginas do site. Segue rigorosamente as mesmas medidas panorâmicas e de alta definição do Banner Principal da Página Inicial.",
   },
 };
 
