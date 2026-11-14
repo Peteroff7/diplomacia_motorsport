@@ -64,6 +64,10 @@ export function CreateDriverModal({
     }
   }
 
+  if (!canRegister) {
+    return null;
+  }
+
   return (
     <>
       <button

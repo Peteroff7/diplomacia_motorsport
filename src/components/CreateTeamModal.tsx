@@ -20,6 +20,7 @@ interface CreateTeamModalProps {
   openSlots: number;
   teamCreationCost: number;
   canCreate: boolean;
+  hasOwnedTeam?: boolean;
   isResubmission?: boolean;
   hasDriverProfile: boolean;
   reasonIfBlocked?: string;
@@ -29,6 +30,7 @@ export function CreateTeamModal({
   openSlots,
   teamCreationCost,
   canCreate,
+  hasOwnedTeam = false,
   isResubmission = false,
   hasDriverProfile,
   reasonIfBlocked,
@@ -81,6 +83,10 @@ export function CreateTeamModal({
     } finally {
       setLoading(false);
     }
+  }
+
+  if (hasOwnedTeam) {
+    return null;
   }
 
   return (

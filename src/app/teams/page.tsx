@@ -127,14 +127,32 @@ export default async function TeamsPage() {
           </p>
         </div>
 
-        <CreateTeamModal
-          openSlots={openSlots}
-          teamCreationCost={teamCreationCost}
-          canCreate={canCreate}
-          isResubmission={isResubmission}
-          hasDriverProfile={Boolean(activeUser?.driver)}
-          reasonIfBlocked={reasonIfBlocked}
-        />
+        {myTeamRequest && myTeamRequest.status !== "REJECTED" ? (
+          myTeamRequest.status === "APPROVED" ? (
+            <Link
+              href="/garage"
+              className="inline-flex items-center gap-2 rounded-xl border border-emerald-500/40 bg-emerald-500/10 px-4 py-2.5 text-xs font-bold uppercase tracking-wider text-emerald-400 hover:bg-emerald-500/20 transition shadow-sm"
+            >
+              <Wrench className="h-4 w-4" />
+              <span>Sua Escuderia: {myTeamRequest.name} (Garagem)</span>
+            </Link>
+          ) : (
+            <span className="inline-flex items-center gap-1.5 rounded-xl border border-blue-500/40 bg-blue-500/10 px-4 py-2.5 font-mono text-xs font-bold uppercase text-blue-300">
+              <Clock className="h-4 w-4" />
+              <span>Solicitação em Andamento</span>
+            </span>
+          )
+        ) : (
+          <CreateTeamModal
+            openSlots={openSlots}
+            teamCreationCost={teamCreationCost}
+            canCreate={canCreate}
+            hasOwnedTeam={Boolean(myTeamRequest && myTeamRequest.status !== "REJECTED")}
+            isResubmission={isResubmission}
+            hasDriverProfile={Boolean(activeUser?.driver)}
+            reasonIfBlocked={reasonIfBlocked}
+          />
+        )}
       </div>
 
       {/* Painel de Acompanhamento da Solicitação do Jogador Logado */}

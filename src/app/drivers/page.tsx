@@ -3,7 +3,7 @@ import Link from "next/link";
 import { prisma } from "@/lib/prisma";
 import { getActiveUser } from "@/lib/session";
 import { CreateDriverModal } from "@/components/CreateDriverModal";
-import { Users, ArrowRight } from "lucide-react";
+import { Users, ArrowRight, UserCheck } from "lucide-react";
 
 export const dynamic = "force-dynamic";
 
@@ -41,13 +41,25 @@ export default async function DriversPage() {
           </p>
         </div>
 
-        <CreateDriverModal
-          canRegister={!activeUser?.driver}
-          defaultName={!activeUser?.driver ? activeUser?.name || "" : ""}
-          defaultLogin={!activeUser?.driver ? activeUser?.email || "" : ""}
-          hasOwnedTeam={activeUser?.ownedTeam?.status === "APPROVED"}
-          isLoggedIn={Boolean(activeUser)}
-        />
+        {!activeUser?.driver ? (
+          <CreateDriverModal
+            canRegister={true}
+            defaultName={activeUser?.name || ""}
+            defaultLogin={activeUser?.email || ""}
+            hasOwnedTeam={activeUser?.ownedTeam?.status === "APPROVED"}
+            isLoggedIn={Boolean(activeUser)}
+          />
+        ) : (
+          <Link
+            href="/career"
+            className="inline-flex items-center gap-2 rounded-xl border border-emerald-500/40 bg-emerald-500/10 px-4 py-2.5 text-xs font-bold uppercase tracking-wider text-emerald-400 hover:bg-emerald-500/20 transition shadow-sm"
+          >
+            <UserCheck className="h-4 w-4" />
+            <span>
+              Minha Carreira (#{activeUser.driver.number} {activeUser.driver.code})
+            </span>
+          </Link>
+        )}
       </div>
 
       {drivers.length === 0 ? (
