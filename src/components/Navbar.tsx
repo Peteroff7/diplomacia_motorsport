@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { invalidatePersistentCache } from "@/lib/persistent-cache";
 import { NotificationBell } from "@/components/NotificationBell";
+import { DeleteAccountModal } from "@/components/DeleteAccountModal";
 import {
   Flag,
   Trophy,
@@ -23,6 +24,7 @@ import {
   Menu,
   LogOut,
   User,
+  Trash2,
 } from "lucide-react";
 
 interface UserOption {
@@ -71,6 +73,7 @@ export function Navbar({
   const [userMenuOpen, setUserMenuOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [registerModalOpen, setRegisterModalOpen] = useState(false);
+  const [deleteModalOpen, setDeleteModalOpen] = useState(false);
   const [authMode, setAuthMode] = useState<"register" | "login">("login");
   const [newName, setNewName] = useState("");
   const [newLogin, setNewLogin] = useState("");
@@ -280,14 +283,27 @@ export function Navbar({
                       )}
                     </div>
 
-                    <div className="mt-2 border-t border-motorsport-border pt-2">
+                    <div className="mt-2 border-t border-motorsport-border pt-2 space-y-1.5">
                       <button
                         onClick={handleLogout}
                         disabled={loading}
-                        className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-red-500/30 bg-red-500/10 py-2 text-xs font-bold uppercase text-red-400 hover:bg-red-500/20 transition"
+                        className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-slate-700/60 bg-slate-800/40 py-2 text-xs font-bold uppercase text-slate-300 hover:bg-slate-800 hover:text-white transition"
                       >
                         <LogOut className="h-3.5 w-3.5" />
                         <span>Sair da Conta</span>
+                      </button>
+
+                      <button
+                        onClick={() => {
+                          setUserMenuOpen(false);
+                          setDeleteModalOpen(true);
+                        }}
+                        disabled={loading}
+                        className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-red-500/30 bg-red-500/10 py-1.5 text-[11px] font-bold uppercase text-red-400 hover:bg-red-500/20 transition"
+                        title="Excluir permanentemente sua conta de usuário"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                        <span>Excluir Conta</span>
                       </button>
                     </div>
                   </div>
@@ -397,17 +413,31 @@ export function Navbar({
                           : activeUser.email)}
                     </div>
                   </div>
-                  <button
-                    onClick={() => {
-                      setMobileMenuOpen(false);
-                      handleLogout();
-                    }}
-                    disabled={loading}
-                    className="flex shrink-0 items-center gap-1 rounded-lg border border-red-500/30 bg-red-500/10 px-2.5 py-1.5 text-[10px] font-bold uppercase text-red-400 hover:bg-red-500/20"
-                  >
-                    <LogOut className="h-3 w-3" />
-                    <span>Sair</span>
-                  </button>
+                  <div className="flex shrink-0 items-center gap-1.5">
+                    <button
+                      onClick={() => {
+                        setMobileMenuOpen(false);
+                        handleLogout();
+                      }}
+                      disabled={loading}
+                      className="flex items-center gap-1 rounded-lg border border-slate-700/60 bg-slate-800/40 px-2.5 py-1.5 text-[10px] font-bold uppercase text-slate-300 hover:bg-slate-800 hover:text-white"
+                    >
+                      <LogOut className="h-3 w-3" />
+                      <span>Sair</span>
+                    </button>
+                    <button
+                      onClick={() => {
+                        setMobileMenuOpen(false);
+                        setDeleteModalOpen(true);
+                      }}
+                      disabled={loading}
+                      className="flex items-center gap-1 rounded-lg border border-red-500/30 bg-red-500/10 px-2 py-1.5 text-[10px] font-bold uppercase text-red-400 hover:bg-red-500/20"
+                      title="Excluir Conta"
+                    >
+                      <Trash2 className="h-3 w-3" />
+                      <span>Excluir</span>
+                    </button>
+                  </div>
                 </div>
               ) : (
                 <button
@@ -620,6 +650,22 @@ export function Navbar({
             </form>
           </div>
         </div>
+      )}
+      {activeUser && (
+        <DeleteAccountModal
+          isOpen={deleteModalOpen}
+          onClose={() => setDeleteModalOpen(false)}
+          userName={activeUser.name}
+          userEmail={activeUser.email}
+          hasOwnedTeam={Boolean(activeUser.ownedTeam)}
+          teamName={activeUser.ownedTeam?.name}
+          hasDriver={Boolean(activeUser.driver)}
+          driverName={
+            activeUser.driver
+              ? `#${activeUser.driver.number} ${activeUser.driver.name}`
+              : undefined
+          }
+        />
       )}
     </>
   );

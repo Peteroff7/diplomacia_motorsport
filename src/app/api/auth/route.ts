@@ -9,6 +9,11 @@ import {
   SESSION_COOKIE_NAME,
 } from "@/lib/session";
 import { serverEnv } from "@/config/env";
+import { recalculateSeasonStandings } from "@/lib/standings";
+import {
+  getNotificationsStore,
+  saveNotificationsStore,
+} from "@/lib/notifications";
 
 export async function GET() {
   const activeUser = await getActiveUser();
@@ -182,6 +187,110 @@ export async function POST(req: NextRequest) {
 
     if (action === "USER_LOGOUT") {
       const res = NextResponse.json({ success: true });
+      res.cookies.delete(SESSION_COOKIE_NAME);
+      return res;
+    }
+
+    if (action === "DELETE_ACCOUNT") {
+      const activeUser = await getActiveUser();
+      if (!activeUser) {
+        return NextResponse.json(
+          { error: "Você precisa estar conectado para excluir sua conta." },
+          { status: 401 }
+        );
+      }
+
+      // Impede exclusão da conta administrativa oficial principal
+      if (
+        activeUser.role === "ADMIN" ||
+        activeUser.email === serverEnv.adminEmail
+      ) {
+        return NextResponse.json(
+          {
+            error:
+              "A conta de Administração Oficial não pode ser excluída por este painel.",
+          },
+          { status: 403 }
+        );
+      }
+
+      // Se o usuário possui senha cadastrada, valida a senha informada
+      const { password } = body;
+      if (activeUser.passwordHash && activeUser.passwordHash !== password) {
+        return NextResponse.json(
+          {
+            error:
+              "Senha incorreta. Digite sua senha atual para autorizar a exclusão da conta.",
+          },
+          { status: 400 }
+        );
+      }
+
+      // 1. Se for dono de escuderia:
+      if (activeUser.ownedTeam) {
+        const teamId = activeUser.ownedTeam.id;
+
+        // Libera pilotos da equipe para Agentes Livres
+        await prisma.driver.updateMany({
+          where: { teamId },
+          data: {
+            teamId: null,
+            isTitular: false,
+          },
+        });
+
+        // Deleta a equipe
+        await prisma.team.delete({
+          where: { id: teamId },
+        });
+
+        const activeSeason = await prisma.season.findFirst({
+          where: { status: "ACTIVE" },
+        });
+        if (activeSeason) {
+          await recalculateSeasonStandings(activeSeason.id);
+        }
+      }
+
+      // 2. Se possuir perfil de piloto:
+      if (activeUser.driver) {
+        const driverId = activeUser.driver.id;
+
+        // Apaga atributos e o perfil do piloto, liberando código e número
+        await prisma.driverAttributes.deleteMany({
+          where: { driverId },
+        });
+        await prisma.driver.delete({
+          where: { id: driverId },
+        });
+      }
+
+      // 3. Remove notificações direcionadas a este usuário
+      const store = await getNotificationsStore();
+      const filteredStore = store.filter(
+        (n) =>
+          n.targetUserId !== activeUser.id &&
+          n.invitationData?.driverUserId !== activeUser.id &&
+          n.invitationData?.ownerUserId !== activeUser.id
+      );
+      if (filteredStore.length !== store.length) {
+        await saveNotificationsStore(filteredStore);
+      }
+
+      // 4. Limpa eventuais logs criados pelo usuário
+      await prisma.auditLog.deleteMany({
+        where: { adminId: activeUser.id },
+      });
+
+      // 5. Apaga a conta de usuário
+      await prisma.user.delete({
+        where: { id: activeUser.id },
+      });
+
+      const res = NextResponse.json({
+        success: true,
+        message: "Conta excluída com sucesso.",
+      });
       res.cookies.delete(SESSION_COOKIE_NAME);
       return res;
     }
