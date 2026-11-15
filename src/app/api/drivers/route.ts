@@ -10,19 +10,30 @@ import {
   calculateDriverOverall,
   getDriverAttributePointCost,
 } from "@/engine/progression";
+import {
+  getCachedActiveSeason,
+  getOrSetCache,
+  invalidateCacheTags,
+} from "@/lib/server-cache";
 
 export async function GET() {
-  const drivers = await prisma.driver.findMany({
-    include: {
-      team: true,
-      attributes: true,
-      experienceHistory: {
-        orderBy: { createdAt: "desc" },
-        take: 10,
-      },
-    },
-    orderBy: [{ isTitular: "desc" }, { careerPoints: "desc" }],
-  });
+  const drivers = await getOrSetCache(
+    "api:drivers:list",
+    15_000,
+    ["drivers", "teams"],
+    async () =>
+      prisma.driver.findMany({
+        include: {
+          team: true,
+          attributes: true,
+          experienceHistory: {
+            orderBy: { createdAt: "desc" },
+            take: 10,
+          },
+        },
+        orderBy: [{ isTitular: "desc" }, { careerPoints: "desc" }],
+      })
+  );
 
   return NextResponse.json({ drivers });
 }
@@ -229,6 +240,8 @@ export async function POST(req: NextRequest) {
     const message =
       err instanceof Error ? err.message : "Erro ao cadastrar piloto.";
     return NextResponse.json({ error: message }, { status: 500 });
+  } finally {
+    invalidateCacheTags(["drivers", "teams", "sync", "user"]);
   }
 }
 
@@ -278,9 +291,7 @@ export async function PATCH(req: NextRequest) {
       );
     }
 
-    const activeSeason = await prisma.season.findFirst({
-      where: { status: "ACTIVE" },
-    });
+    const activeSeason = await getCachedActiveSeason();
     const maxSeasonPoints = activeSeason?.maxAttrPointsPerDriver ?? 15;
 
     if (driver.seasonPointsSpent >= maxSeasonPoints) {
@@ -324,21 +335,24 @@ export async function PATCH(req: NextRequest) {
 
     const nextOverall = calculateDriverOverall(nextAttrs);
 
-    await prisma.driverAttributes.update({
-      where: { driverId: driver.id },
-      data: {
-        [attributeKey]: currentVal + 1,
-        overall: nextOverall,
-      },
-    });
+    await prisma.$transaction([
+      prisma.driverAttributes.update({
+        where: { driverId: driver.id },
+        data: {
+          [attributeKey]: currentVal + 1,
+          overall: nextOverall,
+        },
+      }),
+      prisma.driver.update({
+        where: { id: driver.id },
+        data: {
+          availablePoints: driver.availablePoints - pointCost,
+          seasonPointsSpent: driver.seasonPointsSpent + 1,
+        },
+      }),
+    ]);
 
-    await prisma.driver.update({
-      where: { id: driver.id },
-      data: {
-        availablePoints: driver.availablePoints - pointCost,
-        seasonPointsSpent: driver.seasonPointsSpent + 1,
-      },
-    });
+    invalidateCacheTags(["drivers", "teams", "sync", "user"]);
 
     return NextResponse.json({
       success: true,

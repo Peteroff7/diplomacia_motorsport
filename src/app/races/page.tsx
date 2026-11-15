@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { DynamicSection } from "@/components/DynamicSection";
 import { SponsorBannerDisplay } from "@/components/SponsorBannerDisplay";
 import { getSponsors } from "@/lib/sponsors";
+import { getCachedActiveSeason, getOrSetCache } from "@/lib/server-cache";
 import {
   Calendar,
   Radio,
@@ -17,24 +18,40 @@ export const dynamic = "force-dynamic";
 
 export default async function RacesCalendarPage() {
   const [activeSeason, sponsors] = await Promise.all([
-    prisma.season.findFirst({
-      where: { status: "ACTIVE" },
-    }),
+    getCachedActiveSeason(),
     getSponsors(),
   ]);
 
-  const races = await prisma.race.findMany({
-    where: activeSeason ? { seasonId: activeSeason.id } : undefined,
-    include: {
-      circuit: true,
-      results: {
-        where: { finishPosition: { lte: 3 }, status: "FINISHED" },
-        include: { driver: true, team: true },
-        orderBy: { finishPosition: "asc" },
-      },
-    },
-    orderBy: { roundNumber: "asc" },
-  });
+  const races = await getOrSetCache(
+    `page:races:${activeSeason?.id ?? "all"}`,
+    20_000,
+    ["races", "circuits"],
+    async () =>
+      prisma.race.findMany({
+        where: activeSeason ? { seasonId: activeSeason.id } : undefined,
+        select: {
+          id: true,
+          seasonId: true,
+          circuitId: true,
+          roundNumber: true,
+          name: true,
+          scheduledAt: true,
+          weather: true,
+          status: true,
+          randomSeed: true,
+          fastestLapDriverId: true,
+          fastestLapTimeMs: true,
+          suspensionReason: true,
+          circuit: true,
+          results: {
+            where: { finishPosition: { lte: 3 }, status: "FINISHED" },
+            include: { driver: true, team: true },
+            orderBy: { finishPosition: "asc" },
+          },
+        },
+        orderBy: { roundNumber: "asc" },
+      })
+  );
 
   return (
     <div className="space-y-8">

@@ -31,25 +31,59 @@ export function NotificationBell({
   const [unreadCount, setUnreadCount] = useState(0);
   const [loading, setLoading] = useState(false);
   const [actingId, setActingId] = useState<string | null>(null);
+  const isFetchingRef = React.useRef(false);
+  const lastFetchedAtRef = React.useRef(0);
 
-  async function fetchNotifications() {
+  const fetchNotifications = React.useCallback(async (force = false) => {
+    if (isFetchingRef.current) return;
+    if (
+      !force &&
+      typeof document !== "undefined" &&
+      document.visibilityState === "hidden"
+    ) {
+      return;
+    }
+    const now = Date.now();
+    if (!force && now - lastFetchedAtRef.current < 10_000) {
+      return;
+    }
+
+    isFetchingRef.current = true;
     try {
       const res = await fetch("/api/notifications");
       if (res.ok) {
         const data = await res.json();
         setNotifications(data.notifications || []);
         setUnreadCount(data.unreadCount || 0);
+        lastFetchedAtRef.current = Date.now();
       }
     } catch {
       // Ignora erro de rede em background
+    } finally {
+      isFetchingRef.current = false;
     }
-  }
+  }, []);
 
   useEffect(() => {
-    fetchNotifications();
-    const interval = setInterval(fetchNotifications, 12000);
-    return () => clearInterval(interval);
-  }, []);
+    fetchNotifications(true);
+    // Intervalo adaptativo: 45s para usuários autenticados, 90s para visitantes (apenas avisos globais)
+    const pollIntervalMs = currentUserId ? 45_000 : 90_000;
+    const interval = setInterval(() => {
+      fetchNotifications(false);
+    }, pollIntervalMs);
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === "visible") {
+        fetchNotifications(false);
+      }
+    };
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+
+    return () => {
+      clearInterval(interval);
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+    };
+  }, [currentUserId, fetchNotifications]);
 
   async function handleMarkAllAsRead() {
     try {
@@ -81,7 +115,7 @@ export function NotificationBell({
         }),
       });
       if (res.ok) {
-        await fetchNotifications();
+        await fetchNotifications(true);
         router.refresh();
       }
     } finally {

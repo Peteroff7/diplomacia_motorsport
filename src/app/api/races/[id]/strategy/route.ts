@@ -14,13 +14,20 @@ export async function GET(
   { params }: { params: { id: string } }
 ) {
   try {
-    const race = await prisma.race.findUnique({
-      where: { id: params.id },
-      include: {
-        circuit: true,
-        season: true,
-      },
-    });
+    const [race, staff, activeUser] = await Promise.all([
+      prisma.race.findUnique({
+        where: { id: params.id },
+        select: {
+          id: true,
+          name: true,
+          status: true,
+          weather: true,
+          circuit: true,
+        },
+      }),
+      getStaffUser(),
+      getActiveUser(),
+    ]);
 
     if (!race) {
       return NextResponse.json(
@@ -28,11 +35,6 @@ export async function GET(
         { status: 404 }
       );
     }
-
-    const [staff, activeUser] = await Promise.all([
-      getStaffUser(),
-      getActiveUser(),
-    ]);
 
     const isAdmin = !!staff;
     const isOwner = !!activeUser?.ownedTeam;
@@ -93,15 +95,11 @@ export async function GET(
       weightChassis: race.circuit.weightChassis,
     };
 
-    const teamRecord = userTeamId
-      ? await prisma.team.findUnique({
-          where: { id: userTeamId },
-          select: { mechanicsLevel: true, teamLevel: true },
-        })
-      : null;
-
-    const mechanicsLevel = teamRecord?.mechanicsLevel ?? 1;
-    const teamLevel = teamRecord?.teamLevel ?? 1;
+    // Reutiliza mechanicsLevel e teamLevel já carregados em getActiveUser()
+    const userTeamObj =
+      activeUser?.ownedTeam ?? activeUser?.driver?.team ?? null;
+    const mechanicsLevel = userTeamObj?.mechanicsLevel ?? 1;
+    const teamLevel = userTeamObj?.teamLevel ?? 1;
 
     const recommendations = generateCircuitRecommendations(
       simCircuit,
@@ -121,20 +119,36 @@ export async function GET(
       recommendations.aggressive.formattedAvgLapTime = null;
     }
 
-    // Busca todas as estratégias registradas para esta corrida
-    const allStrategies = await prisma.raceStrategy.findMany({
-      where: { raceId: race.id },
-      include: {
-        team: {
-          select: {
-            id: true,
-            name: true,
-            shortName: true,
-            primaryColor: true,
+    // Filtra estratégias diretamente no banco (SQL) para proteger sigilo e reduzir tráfego
+    const [allStrategies, approvedTeams] = await Promise.all([
+      prisma.raceStrategy.findMany({
+        where: isAdmin
+          ? { raceId: race.id }
+          : { raceId: race.id, teamId: userTeamId ?? "__none__" },
+        include: {
+          team: {
+            select: {
+              id: true,
+              name: true,
+              shortName: true,
+              primaryColor: true,
+            },
           },
         },
-      },
-    });
+      }),
+      isAdmin
+        ? prisma.team.findMany({
+            where: { status: "APPROVED" },
+            select: {
+              id: true,
+              name: true,
+              shortName: true,
+              primaryColor: true,
+            },
+            orderBy: { name: "asc" },
+          })
+        : Promise.resolve([]),
+    ]);
 
     const parsedStrategies = allStrategies.map((st) => ({
       id: st.id,
@@ -160,23 +174,7 @@ export async function GET(
     const canEdit = isRaceOpen && (isAdmin || isOwner);
 
     // Proteção de sigilo estratégico: usuários comuns não acessam estratégias de outras equipes
-    const visibleStrategies = isAdmin
-      ? parsedStrategies
-      : parsedStrategies.filter((s) => s.teamId === userTeamId);
-
-    // Escuderias aprovadas que competem (para seleção de admin)
-    const approvedTeams = isAdmin
-      ? await prisma.team.findMany({
-          where: { status: "APPROVED" },
-          select: {
-            id: true,
-            name: true,
-            shortName: true,
-            primaryColor: true,
-          },
-          orderBy: { name: "asc" },
-        })
-      : [];
+    const visibleStrategies = parsedStrategies;
 
     return NextResponse.json({
       race: {
@@ -214,7 +212,12 @@ export async function POST(
   try {
     const race = await prisma.race.findUnique({
       where: { id: params.id },
-      include: { circuit: true },
+      select: {
+        id: true,
+        status: true,
+        weather: true,
+        circuit: true,
+      },
     });
 
     if (!race) {

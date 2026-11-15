@@ -7,12 +7,13 @@ import {
   serializeCarVisualConfig,
 } from "@/lib/car-visuals";
 import { createNotification } from "@/lib/notifications";
+import { getCachedActiveSeason, invalidateCacheTags } from "@/lib/server-cache";
 
 export async function GET() {
-  const activeUser = await getActiveUser();
-  const activeSeason = await prisma.season.findFirst({
-    where: { status: "ACTIVE" },
-  });
+  const [activeUser, activeSeason] = await Promise.all([
+    getActiveUser(),
+    getCachedActiveSeason(),
+  ]);
 
   const allTeams = await prisma.team.findMany({
     include: {
@@ -210,6 +211,8 @@ export async function POST(req: NextRequest) {
     const message =
       err instanceof Error ? err.message : "Erro ao solicitar escuderia.";
     return NextResponse.json({ error: message }, { status: 500 });
+  } finally {
+    invalidateCacheTags(["teams", "drivers", "sync", "user"]);
   }
 }
 
@@ -472,5 +475,7 @@ export async function PATCH(req: NextRequest) {
     const message =
       err instanceof Error ? err.message : "Erro ao atualizar escuderia.";
     return NextResponse.json({ error: message }, { status: 500 });
+  } finally {
+    invalidateCacheTags(["teams", "drivers", "standings", "sync", "user"]);
   }
 }

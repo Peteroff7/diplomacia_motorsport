@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getActiveUser } from "@/lib/session";
 import { calculateCarOverall, getCarUpgradeCost } from "@/engine/progression";
+import { getCachedActiveSeason, invalidateCacheTags } from "@/lib/server-cache";
 
 export async function POST(req: NextRequest) {
   try {
@@ -44,9 +45,7 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const activeSeason = await prisma.season.findFirst({
-      where: { status: "ACTIVE" },
-    });
+    const activeSeason = await getCachedActiveSeason();
     if (!activeSeason) {
       return NextResponse.json(
         { error: "Nenhuma temporada ativa encontrada." },
@@ -108,22 +107,6 @@ export async function POST(req: NextRequest) {
     };
     const nextOverall = calculateCarOverall(nextCarState);
 
-    await prisma.team.update({
-      where: { id: team.id },
-      data: {
-        budget: team.budget - cost,
-      },
-    });
-
-    await prisma.car.update({
-      where: { id: car.id },
-      data: {
-        [attribute]: currentVal + 1,
-        overall: nextOverall,
-        seasonDevPoints: car.seasonDevPoints + 1,
-      },
-    });
-
     const attrLabelMap: Record<CarAttr, string> = {
       aerodynamics: "AERODYNAMICS",
       engine: "ENGINE",
@@ -131,20 +114,38 @@ export async function POST(req: NextRequest) {
       chassis: "CHASSIS",
     };
 
-    await prisma.teamDevelopment.create({
-      data: {
-        teamId: team.id,
-        seasonId: activeSeason.id,
-        attribute: attrLabelMap[attribute as CarAttr],
-        previousValue: currentVal,
-        newValue: currentVal + 1,
-        pointsAdded: 1,
-        cost,
-        notes: `Upgrade de ${attrLabelMap[attribute as CarAttr]} (${currentVal} -> ${
-          currentVal + 1
-        })`,
-      },
-    });
+    await prisma.$transaction([
+      prisma.team.update({
+        where: { id: team.id },
+        data: {
+          budget: team.budget - cost,
+        },
+      }),
+      prisma.car.update({
+        where: { id: car.id },
+        data: {
+          [attribute]: currentVal + 1,
+          overall: nextOverall,
+          seasonDevPoints: car.seasonDevPoints + 1,
+        },
+      }),
+      prisma.teamDevelopment.create({
+        data: {
+          teamId: team.id,
+          seasonId: activeSeason.id,
+          attribute: attrLabelMap[attribute as CarAttr],
+          previousValue: currentVal,
+          newValue: currentVal + 1,
+          pointsAdded: 1,
+          cost,
+          notes: `Upgrade de ${attrLabelMap[attribute as CarAttr]} (${currentVal} -> ${
+            currentVal + 1
+          })`,
+        },
+      }),
+    ]);
+
+    invalidateCacheTags(["teams", "standings", "sync", "user"]);
 
     return NextResponse.json({
       success: true,

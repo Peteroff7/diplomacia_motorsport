@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getActiveUser } from "@/lib/session";
+import { invalidateCacheTags } from "@/lib/server-cache";
 import {
   MAX_MECHANICS_LEVEL,
   MAX_TEAM_LEVEL,
@@ -218,42 +219,44 @@ export async function POST(req: NextRequest) {
         );
       }
 
-      const updatedTeam = await prisma.team.update({
-        where: { id: team.id },
-        data: {
-          budget: team.budget - cost,
-          mechanicsLevel: nextLevel,
-        },
-      });
+      const [updatedTeam, investment] = await prisma.$transaction([
+        prisma.team.update({
+          where: { id: team.id },
+          data: {
+            budget: team.budget - cost,
+            mechanicsLevel: nextLevel,
+          },
+        }),
+        prisma.boxInvestment.create({
+          data: {
+            teamId: team.id,
+            category: "MECHANICS",
+            previousLevel: currentLevel,
+            newLevel: nextLevel,
+            cost,
+            benefit: `${nextConfig.title}: ${nextConfig.benefit}`,
+            notes: `Evolução de Mecânicos para Nível ${nextLevel} (-$ ${cost.toLocaleString(
+              "pt-BR"
+            )})`,
+          },
+        }),
+        prisma.auditLog.create({
+          data: {
+            adminId: user.id,
+            actionType: "BOX_UPGRADE",
+            targetEntity: "Team",
+            targetId: team.id,
+            summary: `Escuderia ${team.name} evoluiu Mecânicos: Nível ${currentLevel} -> ${nextLevel}. Custo: $ ${cost.toLocaleString(
+              "pt-BR"
+            )}.`,
+            previousState: `mechanicsLevel: ${currentLevel}`,
+            newState: `mechanicsLevel: ${nextLevel}`,
+            reason: "Investimento do proprietário na equipe de boxes.",
+          },
+        }),
+      ]);
 
-      const investment = await prisma.boxInvestment.create({
-        data: {
-          teamId: team.id,
-          category: "MECHANICS",
-          previousLevel: currentLevel,
-          newLevel: nextLevel,
-          cost,
-          benefit: `${nextConfig.title}: ${nextConfig.benefit}`,
-          notes: `Evolução de Mecânicos para Nível ${nextLevel} (-$ ${cost.toLocaleString(
-            "pt-BR"
-          )})`,
-        },
-      });
-
-      await prisma.auditLog.create({
-        data: {
-          adminId: user.id,
-          actionType: "BOX_UPGRADE",
-          targetEntity: "Team",
-          targetId: team.id,
-          summary: `Escuderia ${team.name} evoluiu Mecânicos: Nível ${currentLevel} -> ${nextLevel}. Custo: $ ${cost.toLocaleString(
-            "pt-BR"
-          )}.`,
-          previousState: `mechanicsLevel: ${currentLevel}`,
-          newState: `mechanicsLevel: ${nextLevel}`,
-          reason: "Investimento do proprietário na equipe de boxes.",
-        },
-      });
+      invalidateCacheTags(["teams", "sync", "user"]);
 
       return NextResponse.json({
         success: true,
@@ -299,42 +302,44 @@ export async function POST(req: NextRequest) {
         );
       }
 
-      const updatedTeam = await prisma.team.update({
-        where: { id: team.id },
-        data: {
-          budget: team.budget - cost,
-          teamLevel: nextLevel,
-        },
-      });
+      const [updatedTeam, investment] = await prisma.$transaction([
+        prisma.team.update({
+          where: { id: team.id },
+          data: {
+            budget: team.budget - cost,
+            teamLevel: nextLevel,
+          },
+        }),
+        prisma.boxInvestment.create({
+          data: {
+            teamId: team.id,
+            category: "TEAM_STRUCTURE",
+            previousLevel: currentLevel,
+            newLevel: nextLevel,
+            cost,
+            benefit: `${nextConfig.title}: ${nextConfig.benefit}`,
+            notes: `Evolução da Estrutura da Equipe para Nível ${nextLevel} (-$ ${cost.toLocaleString(
+              "pt-BR"
+            )})`,
+          },
+        }),
+        prisma.auditLog.create({
+          data: {
+            adminId: user.id,
+            actionType: "TEAM_STRUCTURE_UPGRADE",
+            targetEntity: "Team",
+            targetId: team.id,
+            summary: `Escuderia ${team.name} evoluiu Estrutura da Equipe: Nível ${currentLevel} -> ${nextLevel}. Custo: $ ${cost.toLocaleString(
+              "pt-BR"
+            )}.`,
+            previousState: `teamLevel: ${currentLevel}`,
+            newState: `teamLevel: ${nextLevel}`,
+            reason: "Investimento do proprietário na estrutura operacional da escuderia.",
+          },
+        }),
+      ]);
 
-      const investment = await prisma.boxInvestment.create({
-        data: {
-          teamId: team.id,
-          category: "TEAM_STRUCTURE",
-          previousLevel: currentLevel,
-          newLevel: nextLevel,
-          cost,
-          benefit: `${nextConfig.title}: ${nextConfig.benefit}`,
-          notes: `Evolução da Estrutura da Equipe para Nível ${nextLevel} (-$ ${cost.toLocaleString(
-            "pt-BR"
-          )})`,
-        },
-      });
-
-      await prisma.auditLog.create({
-        data: {
-          adminId: user.id,
-          actionType: "TEAM_STRUCTURE_UPGRADE",
-          targetEntity: "Team",
-          targetId: team.id,
-          summary: `Escuderia ${team.name} evoluiu Estrutura da Equipe: Nível ${currentLevel} -> ${nextLevel}. Custo: $ ${cost.toLocaleString(
-            "pt-BR"
-          )}.`,
-          previousState: `teamLevel: ${currentLevel}`,
-          newState: `teamLevel: ${nextLevel}`,
-          reason: "Investimento do proprietário na estrutura operacional da escuderia.",
-        },
-      });
+      invalidateCacheTags(["teams", "sync", "user"]);
 
       const unlockedLapTime = canAccessLapTimeEstimate(nextLevel);
 

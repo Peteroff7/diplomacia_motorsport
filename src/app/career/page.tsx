@@ -2,6 +2,7 @@ import React from "react";
 import Link from "next/link";
 import { prisma } from "@/lib/prisma";
 import { getActiveUser } from "@/lib/session";
+import { getCachedActiveSeason } from "@/lib/server-cache";
 import { CareerClient } from "@/components/CareerClient";
 import { DynamicSection } from "@/components/DynamicSection";
 import { Users, Lock } from "lucide-react";
@@ -9,10 +10,10 @@ import { Users, Lock } from "lucide-react";
 export const dynamic = "force-dynamic";
 
 export default async function CareerPage() {
-  const activeUser = await getActiveUser();
-  const activeSeason = await prisma.season.findFirst({
-    where: { status: "ACTIVE" },
-  });
+  const [activeUser, activeSeason] = await Promise.all([
+    getActiveUser(),
+    getCachedActiveSeason(),
+  ]);
 
   if (!activeUser) {
     return (
@@ -67,6 +68,7 @@ export default async function CareerPage() {
       attributes: true,
       experienceHistory: {
         orderBy: { createdAt: "desc" },
+        take: 30,
       },
     },
   });

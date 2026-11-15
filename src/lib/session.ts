@@ -1,6 +1,12 @@
+import * as React from "react";
 import { cookies } from "next/headers";
 import { prisma } from "./prisma";
 import { serverEnv } from "@/config/env";
+import { invalidateCacheKey } from "./server-cache";
+
+// Garante uso seguro do React.cache restrito ao ciclo de renderização RSC (React 18 react-server)
+const rscCache: <T extends (...args: never[]) => unknown>(fn: T) => T =
+  typeof React.cache === "function" ? React.cache : (fn) => fn;
 
 export const SESSION_COOKIE_NAME = "dm_active_user_id";
 export const ADMIN_SESSION_COOKIE_NAME = "dm_admin_session";
@@ -68,8 +74,20 @@ export function isAdminAuthenticated(): boolean {
   return token === computeAdminToken();
 }
 
-export async function getAdminUser() {
-  if (!isAdminAuthenticated()) return null;
+export function getSessionUserId(): string | null {
+  const cookieStore = cookies();
+  const rawToken = cookieStore.get(SESSION_COOKIE_NAME)?.value;
+  return verifyUserSessionToken(rawToken);
+}
+
+export function invalidateUserSessionCache(userId?: string | null): void {
+  if (userId) {
+    invalidateCacheKey(`user:session:${userId}`);
+  }
+  invalidateCacheKey("user:admin");
+}
+
+const fetchAdminUserFromDb = rscCache(async () => {
   let admin = await prisma.user.findUnique({
     where: { email: serverEnv.adminEmail },
   });
@@ -79,14 +97,19 @@ export async function getAdminUser() {
     });
   }
   return admin;
+});
+
+export async function getAdminUser() {
+  if (!isAdminAuthenticated()) return null;
+  return fetchAdminUserFromDb();
 }
 
-export async function getStaffUser(): Promise<{
+export const getStaffUser = rscCache(async (): Promise<{
   id: string;
   name: string;
   email: string;
   role: "ADMIN" | "EDITOR";
-} | null> {
+} | null> => {
   const admin = await getAdminUser();
   if (admin) {
     return {
@@ -108,31 +131,33 @@ export async function getStaffUser(): Promise<{
   }
 
   return null;
-}
+});
 
-export async function getActiveUser() {
-  const cookieStore = cookies();
-  const rawToken = cookieStore.get(SESSION_COOKIE_NAME)?.value;
-  const activeId = verifyUserSessionToken(rawToken);
-
-  if (activeId) {
-    const user = await prisma.user.findUnique({
-      where: { id: activeId },
-      include: {
-        ownedTeam: {
-          include: {
-            drivers: { include: { attributes: true } },
-            cars: true,
-          },
-        },
-        driver: {
-          include: {
-            attributes: true,
-            team: true,
-          },
+const fetchActiveUserById = rscCache(async (activeId: string) => {
+  return prisma.user.findUnique({
+    where: { id: activeId },
+    include: {
+      ownedTeam: {
+        include: {
+          drivers: { include: { attributes: true } },
+          cars: true,
         },
       },
-    });
+      driver: {
+        include: {
+          attributes: true,
+          team: true,
+        },
+      },
+    },
+  });
+});
+
+export async function getActiveUser() {
+  const activeId = getSessionUserId();
+
+  if (activeId) {
+    const user = await fetchActiveUserById(activeId);
     if (user && (user.role !== "ADMIN" || isAdminAuthenticated())) {
       return user;
     }

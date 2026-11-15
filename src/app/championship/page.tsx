@@ -6,57 +6,84 @@ import { F1_POINTS_TABLE } from "@/engine/progression";
 import { DynamicSection } from "@/components/DynamicSection";
 import { SponsorBannerDisplay } from "@/components/SponsorBannerDisplay";
 import { getSponsors } from "@/lib/sponsors";
+import { getOrSetCache } from "@/lib/server-cache";
 import { Trophy, Shield, History, Zap, Award } from "lucide-react";
 
 export const dynamic = "force-dynamic";
 
 export default async function ChampionshipPage() {
-  const [seasons, sponsors] = await Promise.all([
-    prisma.season.findMany({
-      orderBy: { number: "desc" },
-    }),
+  const [championshipData, sponsors] = await Promise.all([
+    getOrSetCache(
+      "page:championship",
+      20_000,
+      ["season", "standings", "teams", "drivers", "circuits"],
+      async () => {
+        const seasons = await prisma.season.findMany({
+          orderBy: { number: "desc" },
+        });
+        const activeSeason =
+          seasons.find((s) => s.status === "ACTIVE") || seasons[0];
+
+        const [driverStandings, constructorStandings, circuitsWithRecords] =
+          await Promise.all([
+            prisma.championshipStanding.findMany({
+              where: activeSeason
+                ? { seasonId: activeSeason.id, type: "DRIVER" }
+                : { type: "DRIVER" },
+              include: {
+                driver: {
+                  include: {
+                    team: true,
+                    attributes: true,
+                  },
+                },
+              },
+              orderBy: { position: "asc" },
+            }),
+            prisma.championshipStanding.findMany({
+              where: activeSeason
+                ? { seasonId: activeSeason.id, type: "CONSTRUCTOR" }
+                : { type: "CONSTRUCTOR" },
+              include: {
+                team: {
+                  include: {
+                    drivers: true,
+                    cars: {
+                      where: activeSeason
+                        ? { seasonId: activeSeason.id }
+                        : undefined,
+                    },
+                    owner: true,
+                  },
+                },
+              },
+              orderBy: { position: "asc" },
+            }),
+            prisma.circuit.findMany({
+              where: { lapRecordTimeMs: { not: null } },
+              orderBy: { name: "asc" },
+            }),
+          ]);
+
+        return {
+          seasons,
+          activeSeason,
+          driverStandings,
+          constructorStandings,
+          circuitsWithRecords,
+        };
+      }
+    ),
     getSponsors(),
   ]);
-  const activeSeason =
-    seasons.find((s) => s.status === "ACTIVE") || seasons[0];
 
-  const driverStandings = await prisma.championshipStanding.findMany({
-    where: activeSeason
-      ? { seasonId: activeSeason.id, type: "DRIVER" }
-      : { type: "DRIVER" },
-    include: {
-      driver: {
-        include: {
-          team: true,
-          attributes: true,
-        },
-      },
-    },
-    orderBy: { position: "asc" },
-  });
-
-  const constructorStandings = await prisma.championshipStanding.findMany({
-    where: activeSeason
-      ? { seasonId: activeSeason.id, type: "CONSTRUCTOR" }
-      : { type: "CONSTRUCTOR" },
-    include: {
-      team: {
-        include: {
-          drivers: true,
-          cars: {
-            where: activeSeason ? { seasonId: activeSeason.id } : undefined,
-          },
-          owner: true,
-        },
-      },
-    },
-    orderBy: { position: "asc" },
-  });
-
-  const circuitsWithRecords = await prisma.circuit.findMany({
-    where: { lapRecordTimeMs: { not: null } },
-    orderBy: { name: "asc" },
-  });
+  const {
+    seasons,
+    activeSeason,
+    driverStandings,
+    constructorStandings,
+    circuitsWithRecords,
+  } = championshipData;
 
   const leaderDriverPoints = driverStandings[0]?.points ?? 0;
   const leaderTeamPoints = constructorStandings[0]?.points ?? 0;

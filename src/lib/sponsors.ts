@@ -1,3 +1,4 @@
+import * as React from "react";
 import { prisma } from "./prisma";
 import {
   SponsorBanner,
@@ -5,14 +6,19 @@ import {
   SPONSOR_SLOT_LABELS,
   SPONSORS_CONFIG_RECORD_ID,
 } from "./sponsor-types";
+import { getOrSetCache, invalidateCacheTags, setCacheValue } from "./server-cache";
 
 export type { SponsorBanner, SponsorSlot };
 export { SPONSOR_SLOT_LABELS, SPONSORS_CONFIG_RECORD_ID };
 
-export async function getSponsors(): Promise<SponsorBanner[]> {
+const rscCache: <T extends (...args: never[]) => unknown>(fn: T) => T =
+  typeof React.cache === "function" ? React.cache : (fn) => fn;
+
+async function fetchSponsorsFromDb(): Promise<SponsorBanner[]> {
   try {
     const record = await prisma.auditLog.findUnique({
       where: { id: SPONSORS_CONFIG_RECORD_ID },
+      select: { newState: true },
     });
     if (!record || !record.newState) {
       return [];
@@ -23,6 +29,19 @@ export async function getSponsors(): Promise<SponsorBanner[]> {
   } catch {
     return [];
   }
+}
+
+const getSponsorsCachedInRender = rscCache(async (): Promise<SponsorBanner[]> => {
+  return getOrSetCache("sponsors:global", 120_000, ["sponsors"], fetchSponsorsFromDb);
+});
+
+export async function getSponsors(options?: {
+  fresh?: boolean;
+}): Promise<SponsorBanner[]> {
+  if (options?.fresh) {
+    return fetchSponsorsFromDb();
+  }
+  return getSponsorsCachedInRender();
 }
 
 export async function saveSponsors(
@@ -49,4 +68,6 @@ export async function saveSponsors(
       reason: "Armazenamento de configuração de patrocinadores.",
     },
   });
+  invalidateCacheTags(["sponsors"]);
+  setCacheValue("sponsors:global", sponsors, 120_000, ["sponsors"]);
 }

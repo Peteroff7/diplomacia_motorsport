@@ -1,5 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getActiveUser, getStaffUser, isAdminAuthenticated } from "@/lib/session";
+import {
+  getActiveUser,
+  getSessionUserId,
+  getStaffUser,
+  invalidateUserSessionCache,
+  isAdminAuthenticated,
+} from "@/lib/session";
 import {
   getUserNotifications,
   createNotification,
@@ -7,10 +13,20 @@ import {
   saveNotificationsStore,
 } from "@/lib/notifications";
 import { prisma } from "@/lib/prisma";
+import { invalidateCacheTags } from "@/lib/server-cache";
 
 export async function GET() {
-  const user = await getActiveUser();
+  const sessionUserId = getSessionUserId();
+  if (!sessionUserId) {
+    // Visitante deslogado: retorna apenas comunicados globais do cache em memória sem consultar User no banco
+    const notifications = await getUserNotifications(null, null);
+    return NextResponse.json({
+      notifications,
+      unreadCount: notifications.filter((n) => !n.read).length,
+    });
+  }
 
+  const user = await getActiveUser();
   const teamId = user?.ownedTeam?.id || null;
   const notifications = await getUserNotifications(user?.id, teamId);
 
@@ -34,7 +50,7 @@ export async function POST(req: NextRequest) {
 
     // 1. Marcar notificação como lida
     if (action === "MARK_AS_READ") {
-      const store = await getNotificationsStore();
+      const store = await getNotificationsStore({ fresh: true });
       const updated = store.map((n) =>
         n.id === notificationId ? { ...n, read: true } : n
       );
@@ -44,7 +60,7 @@ export async function POST(req: NextRequest) {
 
     // 2. Marcar todas como lidas para o usuário atual
     if (action === "MARK_ALL_READ") {
-      const store = await getNotificationsStore();
+      const store = await getNotificationsStore({ fresh: true });
       const userTeamId = user?.ownedTeam?.id;
       const updated = store.map((n) => {
         if (
@@ -241,7 +257,7 @@ export async function POST(req: NextRequest) {
         );
       }
 
-      const store = await getNotificationsStore();
+      const store = await getNotificationsStore({ fresh: true });
       const existingPending = store.find(
         (n) =>
           n.type === "TEAM_JOIN_REQUEST" &&
@@ -296,7 +312,7 @@ export async function POST(req: NextRequest) {
     // 6. Resposta a Convite / Solicitação (ACCEPT / REJECT)
     if (action === "RESPOND_ACTION") {
       const { responseAction } = body; // "ACCEPT" | "REJECT"
-      const store = await getNotificationsStore();
+      const store = await getNotificationsStore({ fresh: true });
       const targetNotif = store.find((n) => n.id === notificationId);
 
       if (!targetNotif || !targetNotif.invitationData) {
@@ -437,8 +453,9 @@ export async function POST(req: NextRequest) {
         }
       }
 
-      // Atualiza o estado da notificação para que os botões desapareçam
-      const updatedStore = store.map((n) =>
+      // Re-lê a store atualizada (após createNotification acima) para não sobrescrever a nova notificação criada
+      const latestStore = await getNotificationsStore({ fresh: true });
+      const updatedStore = latestStore.map((n) =>
         n.id === notificationId
           ? {
               ...n,
@@ -450,6 +467,9 @@ export async function POST(req: NextRequest) {
           : n
       );
       await saveNotificationsStore(updatedStore);
+      invalidateCacheTags(["drivers", "teams", "sync", "user"]);
+      invalidateUserSessionCache(invData.driverUserId);
+      invalidateUserSessionCache(invData.ownerUserId);
 
       return NextResponse.json({
         success: true,

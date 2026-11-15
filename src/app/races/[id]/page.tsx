@@ -95,15 +95,11 @@ export default async function RaceDetailPage({
       })
     : [];
 
-  const teamRecord = userTeamInfo?.id
-    ? await prisma.team.findUnique({
-        where: { id: userTeamInfo.id },
-        select: { mechanicsLevel: true, teamLevel: true },
-      })
-    : null;
+  const userTeamObj =
+    activeUser?.ownedTeam ?? activeUser?.driver?.team ?? null;
 
-  const mechanicsLevel = teamRecord?.mechanicsLevel ?? 1;
-  const teamLevel = teamRecord?.teamLevel ?? 1;
+  const mechanicsLevel = userTeamObj?.mechanicsLevel ?? 1;
+  const teamLevel = userTeamObj?.teamLevel ?? 1;
 
   const recommendations = generateCircuitRecommendations(
     race.circuit,

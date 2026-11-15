@@ -2,25 +2,38 @@ import React from "react";
 import Link from "next/link";
 import { prisma } from "@/lib/prisma";
 import { formatLapTime } from "@/engine/simulator";
+import { getOrSetCache } from "@/lib/server-cache";
 import { MapPin, Calendar, Zap, ArrowRight } from "lucide-react";
 
 export const dynamic = "force-dynamic";
 
 export default async function CircuitsPage() {
-  const circuits = await prisma.circuit.findMany({
-    include: {
-      races: {
+  const circuits = await getOrSetCache(
+    "page:circuits",
+    30_000,
+    ["circuits", "races"],
+    async () =>
+      prisma.circuit.findMany({
         include: {
-          results: {
-            where: { finishPosition: 1 },
-            include: { driver: true, team: true },
+          races: {
+            select: {
+              id: true,
+              roundNumber: true,
+              name: true,
+              status: true,
+              scheduledAt: true,
+              weather: true,
+              results: {
+                where: { finishPosition: 1 },
+                include: { driver: true, team: true },
+              },
+            },
+            orderBy: { roundNumber: "asc" },
           },
         },
-        orderBy: { roundNumber: "asc" },
-      },
-    },
-    orderBy: { createdAt: "asc" },
-  });
+        orderBy: { createdAt: "asc" },
+      })
+  );
 
   return (
     <div className="space-y-8">

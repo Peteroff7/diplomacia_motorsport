@@ -23,24 +23,37 @@ export default async function DriverDetailPage({
 }: {
   params: { id: string };
 }) {
-  const activeUser = await getActiveUser();
-  const driver = await prisma.driver.findUnique({
-    where: { id: params.id },
-    include: {
-      team: true,
-      attributes: true,
-      raceResults: {
-        include: {
-          race: { include: { circuit: true } },
-          team: true,
+  const [activeUser, driver] = await Promise.all([
+    getActiveUser(),
+    prisma.driver.findUnique({
+      where: { id: params.id },
+      include: {
+        team: true,
+        attributes: true,
+        raceResults: {
+          include: {
+            race: {
+              select: {
+                id: true,
+                roundNumber: true,
+                name: true,
+                circuit: {
+                  select: { id: true, name: true, country: true, city: true },
+                },
+              },
+            },
+            team: true,
+          },
+          orderBy: { createdAt: "desc" },
+          take: 50,
         },
-        orderBy: { createdAt: "desc" },
+        experienceHistory: {
+          orderBy: { createdAt: "desc" },
+          take: 30,
+        },
       },
-      experienceHistory: {
-        orderBy: { createdAt: "desc" },
-      },
-    },
-  });
+    }),
+  ]);
 
   if (!driver) {
     notFound();

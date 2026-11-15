@@ -117,7 +117,16 @@ export function RaceBroadcastPlayer({
     useState<RealtimeRaceEvent[]>(initialEvents);
   const [trackFlag, setTrackFlag] = useState<
     "GREEN" | "YELLOW" | "RED" | "CHECKERED"
-  >("GREEN");
+  >(() => {
+    if (initialStatus === "SUSPENDED") return "RED";
+    if (initialStatus === "COMPLETED" || initialStatus === "HOMOLOGATED") {
+      return "CHECKERED";
+    }
+    const hasIncident = initialEvents.some(
+      (e) => e.type === "DNF" || e.type === "INCIDENT"
+    );
+    return hasIncident ? "YELLOW" : "GREEN";
+  });
   const [realtimeConnection, setRealtimeConnection] = useState<
     "CONNECTED" | "RECONNECTING" | "POLLING_FALLBACK"
   >("CONNECTED");
@@ -149,31 +158,41 @@ export function RaceBroadcastPlayer({
       (payload, mergedEvents, connState) => {
         setRealtimeConnection(connState);
         setLiveStatus(payload.status);
-        setTrackFlag(payload.trackFlag);
-        setLiveEvents(mergedEvents);
+        if (!payload.unchanged) {
+          setTrackFlag(payload.trackFlag);
+          setLiveEvents(mergedEvents);
 
-        if (payload.qualifying && payload.qualifying.length > 0) {
-          setLiveQualifying(payload.qualifying);
+          if (payload.qualifying && payload.qualifying.length > 0) {
+            setLiveQualifying(payload.qualifying);
+          }
+          if (payload.lapSnapshots && payload.lapSnapshots.length > 0) {
+            const nextSnapshots = payload.lapSnapshots;
+            setLiveSnapshots((prev) => {
+              if (prev.length === 0 && nextSnapshots.length > 0) {
+                setCurrentLapIdx(0);
+                setActiveTab("BROADCAST");
+                setIsPlaying(true);
+              }
+              return nextSnapshots;
+            });
+          }
+          if (payload.results && payload.results.length > 0) {
+            setLiveResults(payload.results as ResultRow[]);
+          }
+        } else if (
+          payload.status === "SUSPENDED" ||
+          payload.status === "COMPLETED" ||
+          payload.status === "HOMOLOGATED"
+        ) {
+          setTrackFlag(payload.trackFlag);
         }
-        if (payload.lapSnapshots && payload.lapSnapshots.length > 0) {
-          setLiveSnapshots((prev) => {
-            if (prev.length === 0 && payload.lapSnapshots.length > 0) {
-              setCurrentLapIdx(0);
-              setActiveTab("BROADCAST");
-              setIsPlaying(true);
-            }
-            return payload.lapSnapshots;
-          });
-        }
-        if (payload.results && payload.results.length > 0) {
-          setLiveResults(payload.results as ResultRow[]);
-        }
-      }
+      },
+      initialStatus
     );
 
     client.start();
     return () => client.stop();
-  }, [raceId]);
+  }, [raceId, initialStatus]);
 
   useEffect(() => {
     if (!isPlaying || !hasBroadcast) return;
@@ -230,8 +249,10 @@ export function RaceBroadcastPlayer({
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-motorsport-border bg-[#0B0E17] px-4 py-2.5 text-xs">
         <div className="flex items-center gap-3">
           <span className="inline-flex items-center gap-1.5 font-mono text-[11px] font-bold text-emerald-400">
-            <Wifi className="h-3.5 w-3.5 animate-pulse" />
-            {realtimeConnection === "CONNECTED"
+            <Wifi className={`h-3.5 w-3.5 ${liveStatus === "HOMOLOGATED" ? "" : "animate-pulse"}`} />
+            {liveStatus === "HOMOLOGATED"
+              ? "REPLAY E DADOS OFICIAIS HOMOLOGADOS"
+              : realtimeConnection === "CONNECTED"
               ? "STREAM EM TEMPO REAL ATIVO"
               : "RECONECTANDO STREAM..."}
           </span>

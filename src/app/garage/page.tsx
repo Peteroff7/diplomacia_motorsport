@@ -2,6 +2,7 @@ import React from "react";
 import Link from "next/link";
 import { prisma } from "@/lib/prisma";
 import { getActiveUser } from "@/lib/session";
+import { getCachedActiveSeason } from "@/lib/server-cache";
 import { GarageClient } from "@/components/GarageClient";
 import { DynamicSection } from "@/components/DynamicSection";
 import { Shield, Clock, Lock } from "lucide-react";
@@ -9,10 +10,10 @@ import { Shield, Clock, Lock } from "lucide-react";
 export const dynamic = "force-dynamic";
 
 export default async function GaragePage() {
-  const activeUser = await getActiveUser();
-  const activeSeason = await prisma.season.findFirst({
-    where: { status: "ACTIVE" },
-  });
+  const [activeUser, activeSeason] = await Promise.all([
+    getActiveUser(),
+    getCachedActiveSeason(),
+  ]);
 
   // 1. Exigir login autenticado para acessar a Garagem
   if (!activeUser) {

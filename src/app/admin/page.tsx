@@ -37,7 +37,15 @@ export default async function AdminPage() {
         : Promise.resolve([]),
       prisma.race.findMany({
         where: { seasonId: activeSeason.id },
-        include: { circuit: true },
+        select: {
+          id: true,
+          roundNumber: true,
+          name: true,
+          weather: true,
+          status: true,
+          scheduledAt: true,
+          circuit: { select: { name: true } },
+        },
         orderBy: { roundNumber: "asc" },
       }),
       prisma.driver.findMany({

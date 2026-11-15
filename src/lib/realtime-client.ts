@@ -22,11 +22,12 @@ export interface RealtimeRaceState {
   trackFlag: "GREEN" | "YELLOW" | "RED" | "CHECKERED";
   suspensionReason?: string | null;
   updatedAt: string;
+  unchanged?: boolean;
   latestSeq: number;
   deltaEvents: RealtimeRaceEvent[];
-  qualifying: QualifyingEntry[];
-  lapSnapshots: LapSnapshot[];
-  results: unknown[];
+  qualifying?: QualifyingEntry[];
+  lapSnapshots?: LapSnapshot[];
+  results?: unknown[];
 }
 
 /**
@@ -35,10 +36,12 @@ export interface RealtimeRaceState {
  * - Reconexão automática com backoff exponencial.
  * - Recuperação de eventos perdidos após interrupção via cursor `afterSeq`.
  * - Deduplicação estrita por ID único de evento e ordenação cronológica (lap ASC, seq ASC).
- * - Polling complementar apenas como mecanismo de segurança.
+ * - Polling complementar com diff por `updatedAt` e pausa automática em corridas já homologadas ou abas ocultas.
  */
 export class RaceRealtimeClient {
   private raceId: string;
+  private initialStatus: string;
+  private lastUpdatedAt: string | null = null;
   private lastSeq = 0;
   private seenIds = new Set<string>();
   private eventsList: RealtimeRaceEvent[] = [];
@@ -48,6 +51,7 @@ export class RaceRealtimeClient {
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
   private reconnectAttempts = 0;
   private stopped = false;
+  private isPolling = false;
   private onUpdate: (
     state: RealtimeRaceState,
     mergedEvents: RealtimeRaceEvent[],
@@ -61,9 +65,11 @@ export class RaceRealtimeClient {
       state: RealtimeRaceState,
       mergedEvents: RealtimeRaceEvent[],
       connectionState: "CONNECTED" | "RECONNECTING" | "POLLING_FALLBACK"
-    ) => void
+    ) => void,
+    initialStatus = "SCHEDULED"
   ) {
     this.raceId = raceId;
+    this.initialStatus = initialStatus;
     this.onUpdate = onUpdate;
 
     // Registra eventos iniciais no controle de deduplicação
@@ -77,12 +83,24 @@ export class RaceRealtimeClient {
   }
 
   start() {
+    // Corridas já homologadas são imutáveis: evita abrir conexões SSE ou timers de polling desnecessários
+    if (this.initialStatus === "HOMOLOGATED") {
+      this.stopped = true;
+      return;
+    }
+
     this.stopped = false;
     this.connectStream();
-    // Polling complementar de segurança (executa apenas se a conexão principal oscilar ou a cada 8s)
+    // Polling complementar de segurança a cada 15s (pausado quando a aba está em background)
     this.safetyPollTimer = setInterval(() => {
+      if (
+        typeof document !== "undefined" &&
+        document.visibilityState === "hidden"
+      ) {
+        return;
+      }
       this.fetchDeltaPoll();
-    }, 8000);
+    }, 15_000);
   }
 
   stop() {
@@ -160,9 +178,12 @@ export class RaceRealtimeClient {
       }
     }
 
-    // 2. Conexão via Server-Sent Events (SSE) com cursor afterSeq
+    // 2. Conexão via Server-Sent Events (SSE) com cursor afterSeq e updatedAt
     if ("EventSource" in window) {
-      const url = `/api/realtime/race/${this.raceId}?mode=stream&afterSeq=${this.lastSeq}`;
+      const updatedParam = this.lastUpdatedAt
+        ? `&updatedAt=${encodeURIComponent(this.lastUpdatedAt)}`
+        : "";
+      const url = `/api/realtime/race/${this.raceId}?mode=stream&afterSeq=${this.lastSeq}${updatedParam}`;
       this.sse = new EventSource(url);
 
       this.sse.addEventListener("race_update", (event) => {
@@ -170,8 +191,14 @@ export class RaceRealtimeClient {
           const messageEvent = event as MessageEvent;
           const payload = JSON.parse(messageEvent.data) as RealtimeRaceState;
           this.reconnectAttempts = 0;
+          if (payload.updatedAt) {
+            this.lastUpdatedAt = payload.updatedAt;
+          }
           const merged = this.mergeAndSortEvents(payload.deltaEvents || []);
           this.onUpdate(payload, merged, "CONNECTED");
+          if (payload.status === "HOMOLOGATED") {
+            this.stop();
+          }
         } catch {
           // Ignora erro de parse
         }
@@ -192,7 +219,7 @@ export class RaceRealtimeClient {
   private scheduleReconnect() {
     if (this.stopped) return;
     this.reconnectAttempts += 1;
-    const delayMs = Math.min(10000, 1500 * Math.pow(1.4, this.reconnectAttempts));
+    const delayMs = Math.min(20000, 3000 * Math.pow(1.5, this.reconnectAttempts));
     this.reconnectTimer = setTimeout(() => {
       this.fetchDeltaPoll().finally(() => {
         this.connectStream();
@@ -201,18 +228,30 @@ export class RaceRealtimeClient {
   }
 
   async fetchDeltaPoll() {
-    if (this.stopped) return;
+    if (this.stopped || this.isPolling) return;
+    this.isPolling = true;
     try {
+      const updatedParam = this.lastUpdatedAt
+        ? `&updatedAt=${encodeURIComponent(this.lastUpdatedAt)}`
+        : "";
       const res = await fetch(
-        `/api/realtime/race/${this.raceId}?mode=poll&afterSeq=${this.lastSeq}`,
+        `/api/realtime/race/${this.raceId}?mode=poll&afterSeq=${this.lastSeq}${updatedParam}`,
         { cache: "no-store" }
       );
       if (!res.ok) return;
       const payload = (await res.json()) as RealtimeRaceState;
+      if (payload.updatedAt) {
+        this.lastUpdatedAt = payload.updatedAt;
+      }
       const merged = this.mergeAndSortEvents(payload.deltaEvents || []);
       this.onUpdate(payload, merged, "CONNECTED");
+      if (payload.status === "HOMOLOGATED") {
+        this.stop();
+      }
     } catch {
       // Ignora erro transitório de rede durante polling complementar
+    } finally {
+      this.isPolling = false;
     }
   }
 }

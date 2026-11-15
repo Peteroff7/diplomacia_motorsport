@@ -56,4 +56,5 @@ if (!globalForPrisma.middlewareRegistered) {
   globalForPrisma.middlewareRegistered = true;
 }
 
-if (process.env.NODE_ENV !== "production") globalForPrisma.prisma = prisma;
+// Garante reutilização do singleton do PrismaClient mesmo em containers serverless quentes
+globalForPrisma.prisma = prisma;

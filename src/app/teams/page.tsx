@@ -14,6 +14,7 @@ import {
 } from "@/lib/car-visuals";
 import { getSponsors } from "@/lib/sponsors";
 import { getNotificationsStore } from "@/lib/notifications";
+import { getCachedActiveSeason, getOrSetCache } from "@/lib/server-cache";
 import {
   Shield,
   Users,
@@ -32,9 +33,7 @@ export default async function TeamsPage() {
   const isAdmin = isAdminAuthenticated();
   const [activeUser, activeSeason, sponsors, notificationsStore] = await Promise.all([
     getActiveUser(),
-    prisma.season.findFirst({
-      where: { status: "ACTIVE" },
-    }),
+    getCachedActiveSeason(),
     getSponsors(),
     getNotificationsStore(),
   ]);
@@ -53,24 +52,30 @@ export default async function TeamsPage() {
       )
     : new Set<string>();
 
-  const allTeams = await prisma.team.findMany({
-    include: {
-      owner: true,
-      drivers: {
-        include: { attributes: true },
-        orderBy: { number: "asc" },
-      },
-      cars: {
-        where: activeSeason ? { seasonId: activeSeason.id } : undefined,
-      },
-      standings: {
-        where: activeSeason
-          ? { seasonId: activeSeason.id, type: "CONSTRUCTOR" }
-          : undefined,
-      },
-    },
-    orderBy: { createdAt: "asc" },
-  });
+  const allTeams = await getOrSetCache(
+    `page:teams:${activeSeason?.id ?? "all"}`,
+    15_000,
+    ["teams", "drivers", "standings"],
+    async () =>
+      prisma.team.findMany({
+        include: {
+          owner: true,
+          drivers: {
+            include: { attributes: true },
+            orderBy: { number: "asc" },
+          },
+          cars: {
+            where: activeSeason ? { seasonId: activeSeason.id } : undefined,
+          },
+          standings: {
+            where: activeSeason
+              ? { seasonId: activeSeason.id, type: "CONSTRUCTOR" }
+              : undefined,
+          },
+        },
+        orderBy: { createdAt: "asc" },
+      })
+  );
 
   // Apenas escuderias com pagamento confirmado e status APPROVED ocupam vagas e aparecem no grid oficial
   const approvedTeams = allTeams.filter((t) => t.status === "APPROVED");

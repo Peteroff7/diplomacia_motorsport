@@ -13,13 +13,18 @@ import {
   WeatherCondition,
 } from "@/engine/types";
 import { recalculateSeasonStandings } from "./standings";
+import { invalidateCacheTags } from "./server-cache";
 
 async function buildSimulationInput(raceId: string): Promise<RaceSimulationInput> {
   const race = await prisma.race.findUnique({
     where: { id: raceId },
-    include: {
+    select: {
+      id: true,
+      name: true,
+      seasonId: true,
+      randomSeed: true,
+      weather: true,
       circuit: true,
-      season: true,
     },
   });
 
@@ -27,17 +32,32 @@ async function buildSimulationInput(raceId: string): Promise<RaceSimulationInput
     throw new Error("Corrida não encontrada.");
   }
 
-  // Busca escuderias aprovadas e seus pilotos titulares
-  const approvedTeams = await prisma.team.findMany({
-    where: { status: "APPROVED" },
-    include: {
-      drivers: {
-        where: { isTitular: true },
-        include: { attributes: true },
-        orderBy: { number: "asc" },
+  // Busca escuderias aprovadas, carros da temporada e estratégias da prova em paralelo
+  const [approvedTeams, cars, dbStrategies] = await Promise.all([
+    prisma.team.findMany({
+      where: { status: "APPROVED" },
+      select: {
+        id: true,
+        name: true,
+        shortName: true,
+        primaryColor: true,
+        allowSingleDriverException: true,
+        mechanicsLevel: true,
+        teamLevel: true,
+        drivers: {
+          where: { isTitular: true },
+          include: { attributes: true },
+          orderBy: { number: "asc" },
+        },
       },
-    },
-  });
+    }),
+    prisma.car.findMany({
+      where: { seasonId: race.seasonId },
+    }),
+    prisma.raceStrategy.findMany({
+      where: { raceId: race.id },
+    }),
+  ]);
 
   // Regra 1: A equipe precisa de dois pilotos titulares para competir oficialmente, salvo exceção administrativa
   const eligibleTeams = approvedTeams.filter(
@@ -77,10 +97,6 @@ async function buildSimulationInput(raceId: string): Promise<RaceSimulationInput
     );
   }
 
-  const cars = await prisma.car.findMany({
-    where: { seasonId: race.seasonId },
-  });
-
   const carsByTeamId: Record<string, SimCar> = {};
   for (const c of cars) {
     carsByTeamId[c.teamId] = {
@@ -93,11 +109,6 @@ async function buildSimulationInput(raceId: string): Promise<RaceSimulationInput
       overall: c.overall,
     };
   }
-
-  // Carrega as estratégias de pneus registradas pelas equipes para esta corrida
-  const dbStrategies = await prisma.raceStrategy.findMany({
-    where: { raceId: race.id },
-  });
 
   const strategiesByTeamId: Record<string, TeamTireStrategy> = {};
   for (const st of dbStrategies) {
@@ -155,7 +166,10 @@ async function buildSimulationInput(raceId: string): Promise<RaceSimulationInput
 
 /** Etapa Administrativa 1: Preparar Classificação (Grid de Largada) */
 export async function prepareRaceQualifying(raceId: string, adminId: string) {
-  const race = await prisma.race.findUnique({ where: { id: raceId } });
+  const race = await prisma.race.findUnique({
+    where: { id: raceId },
+    select: { id: true, name: true, status: true },
+  });
   if (!race) throw new Error("Corrida não encontrada.");
   if (race.status === "HOMOLOGATED") {
     throw new Error("Corrida já homologada não pode refazer a classificação.");
@@ -164,24 +178,27 @@ export async function prepareRaceQualifying(raceId: string, adminId: string) {
   const simInput = await buildSimulationInput(raceId);
   const qualifying = simulateQualifying(simInput);
 
-  await prisma.race.update({
-    where: { id: raceId },
-    data: {
-      status: "QUALIFYING_READY",
-      qualyResultsJson: JSON.stringify(qualifying),
-    },
-  });
+  await prisma.$transaction([
+    prisma.race.update({
+      where: { id: raceId },
+      data: {
+        status: "QUALIFYING_READY",
+        qualyResultsJson: JSON.stringify(qualifying),
+      },
+    }),
+    prisma.auditLog.create({
+      data: {
+        adminId,
+        actionType: "RACE_PREPARE",
+        targetEntity: "Race",
+        targetId: raceId,
+        summary: `Classificação processada para ${race.name}. Pole: ${qualifying[0]?.driverName ?? "N/A"}.`,
+        reason: "Preparação oficial do grid de largada pela Direção de Prova.",
+      },
+    }),
+  ]);
 
-  await prisma.auditLog.create({
-    data: {
-      adminId,
-      actionType: "RACE_PREPARE",
-      targetEntity: "Race",
-      targetId: raceId,
-      summary: `Classificação processada para ${race.name}. Pole: ${qualifying[0]?.driverName ?? "N/A"}.`,
-      reason: "Preparação oficial do grid de largada pela Direção de Prova.",
-    },
-  });
+  invalidateCacheTags(["races", "sync"]);
 
   return qualifying;
 }
@@ -190,7 +207,13 @@ export async function prepareRaceQualifying(raceId: string, adminId: string) {
 export async function executeRaceSimulation(raceId: string, adminId: string) {
   const race = await prisma.race.findUnique({
     where: { id: raceId },
-    include: { circuit: true },
+    select: {
+      id: true,
+      name: true,
+      status: true,
+      seasonId: true,
+      qualyResultsJson: true,
+    },
   });
   if (!race) throw new Error("Corrida não encontrada.");
   if (race.status === "HOMOLOGATED") {
@@ -204,77 +227,79 @@ export async function executeRaceSimulation(raceId: string, adminId: string) {
 
   const simOutput = simulateRace(simInput, existingQualy);
 
-  await prisma.raceResult.deleteMany({ where: { raceId } });
-  await prisma.raceEvent.deleteMany({ where: { raceId } });
+  const resultsPayload = simOutput.results.map((res) => ({
+    raceId,
+    driverId: res.driverId,
+    teamId: res.teamId,
+    gridPosition: res.gridPosition,
+    qualyTimeMs: res.qualyTimeMs,
+    finishPosition: res.finishPosition,
+    totalTimeMs: res.totalTimeMs,
+    gapToLeaderMs: res.gapToLeaderMs,
+    intervalToAheadMs: res.intervalToAheadMs,
+    lapsCompleted: res.lapsCompleted,
+    fastestLapTimeMs: res.fastestLapTimeMs,
+    isFastestLap: res.isFastestLap,
+    pitStopsCount: res.pitStopsCount,
+    tireStrategy: res.tireStrategy,
+    status: res.status,
+    dnfReason: res.dnfReason,
+    pointsEarned: res.pointsEarned,
+    xpEarned: res.xpEarned,
+  }));
 
-  for (const res of simOutput.results) {
-    await prisma.raceResult.create({
-      data: {
-        raceId,
-        driverId: res.driverId,
-        teamId: res.teamId,
-        gridPosition: res.gridPosition,
-        qualyTimeMs: res.qualyTimeMs,
-        finishPosition: res.finishPosition,
-        totalTimeMs: res.totalTimeMs,
-        gapToLeaderMs: res.gapToLeaderMs,
-        intervalToAheadMs: res.intervalToAheadMs,
-        lapsCompleted: res.lapsCompleted,
-        fastestLapTimeMs: res.fastestLapTimeMs,
-        isFastestLap: res.isFastestLap,
-        pitStopsCount: res.pitStopsCount,
-        tireStrategy: res.tireStrategy,
-        status: res.status,
-        dnfReason: res.dnfReason,
-        pointsEarned: res.pointsEarned,
-        xpEarned: res.xpEarned,
-      },
-    });
-  }
-
-  for (const ev of simOutput.events) {
-    await prisma.raceEvent.create({
-      data: {
-        raceId,
-        lap: ev.lap,
-        type: ev.type,
-        severity: ev.severity,
-        primaryDriverId: ev.primaryDriverId,
-        primaryDriverName: ev.primaryDriverName,
-        secondaryDriverId: ev.secondaryDriverId,
-        secondaryDriverName: ev.secondaryDriverName,
-        teamColor: ev.teamColor,
-        description: ev.description,
-        telemetryJson: ev.telemetryJson,
-      },
-    });
-  }
-
-  await prisma.race.update({
-    where: { id: raceId },
-    data: {
-      status: "COMPLETED",
-      qualyResultsJson: JSON.stringify(simOutput.qualifying),
-      lapSnapshotsJson: JSON.stringify(simOutput.lapSnapshots),
-      fastestLapDriverId: simOutput.fastestLapDriverId,
-      fastestLapTimeMs: simOutput.fastestLapTimeMs,
-      suspensionReason: null,
-    },
-  });
-
-  await recalculateSeasonStandings(race.seasonId);
+  const baseEventTimestamp = Date.now();
+  const eventsPayload = simOutput.events.map((ev, idx) => ({
+    raceId,
+    lap: ev.lap,
+    type: ev.type,
+    severity: ev.severity,
+    primaryDriverId: ev.primaryDriverId,
+    primaryDriverName: ev.primaryDriverName,
+    secondaryDriverId: ev.secondaryDriverId,
+    secondaryDriverName: ev.secondaryDriverName,
+    teamColor: ev.teamColor,
+    description: ev.description,
+    telemetryJson: ev.telemetryJson,
+    createdAt: new Date(baseEventTimestamp + idx),
+  }));
 
   const winner = simOutput.results[0];
-  await prisma.auditLog.create({
-    data: {
-      adminId,
-      actionType: "RACE_SIMULATE",
-      targetEntity: "Race",
-      targetId: raceId,
-      summary: `Simulação oficial concluída para ${race.name}. Vencedor provisório: ${winner?.driverName ?? "N/A"}.`,
-      reason: "Início de corrida acionado pela Administração.",
-    },
-  });
+
+  await prisma.$transaction([
+    prisma.raceResult.deleteMany({ where: { raceId } }),
+    prisma.raceEvent.deleteMany({ where: { raceId } }),
+    ...(resultsPayload.length > 0
+      ? [prisma.raceResult.createMany({ data: resultsPayload })]
+      : []),
+    ...(eventsPayload.length > 0
+      ? [prisma.raceEvent.createMany({ data: eventsPayload })]
+      : []),
+    prisma.race.update({
+      where: { id: raceId },
+      data: {
+        status: "COMPLETED",
+        qualyResultsJson: JSON.stringify(simOutput.qualifying),
+        lapSnapshotsJson: JSON.stringify(simOutput.lapSnapshots),
+        fastestLapDriverId: simOutput.fastestLapDriverId,
+        fastestLapTimeMs: simOutput.fastestLapTimeMs,
+        suspensionReason: null,
+      },
+    }),
+    prisma.auditLog.create({
+      data: {
+        adminId,
+        actionType: "RACE_SIMULATE",
+        targetEntity: "Race",
+        targetId: raceId,
+        summary: `Simulação oficial concluída para ${race.name}. Vencedor provisório: ${winner?.driverName ?? "N/A"}.`,
+        reason: "Início de corrida acionado pela Administração.",
+      },
+    }),
+  ]);
+
+  await recalculateSeasonStandings(race.seasonId);
+  invalidateCacheTags(["races", "standings", "drivers", "teams", "sync"]);
 
   return simOutput;
 }
@@ -283,13 +308,28 @@ export async function executeRaceSimulation(raceId: string, adminId: string) {
 export async function homologateRaceResults(raceId: string, adminId: string) {
   const race = await prisma.race.findUnique({
     where: { id: raceId },
-    include: {
+    select: {
+      id: true,
+      name: true,
+      status: true,
+      seasonId: true,
+      circuitId: true,
       results: {
         include: { driver: true },
         orderBy: { finishPosition: "asc" },
       },
-      circuit: true,
-      season: true,
+      circuit: {
+        select: {
+          id: true,
+          lapRecordTimeMs: true,
+        },
+      },
+      season: {
+        select: {
+          id: true,
+          number: true,
+        },
+      },
     },
   });
 
@@ -301,11 +341,18 @@ export async function homologateRaceResults(raceId: string, adminId: string) {
     throw new Error("A corrida precisa ser simulada (COMPLETED) antes da homologação.");
   }
 
+  // Busca em 1 única query os logs de XP já existentes para esta corrida (elimina N+1)
+  const existingLogs = await prisma.experienceHistory.findMany({
+    where: { raceId: race.id },
+    select: { driverId: true },
+  });
+  const loggedDriverIds = new Set(existingLogs.map((l) => l.driverId));
+
+  const driverUpdates = [];
+  const expHistoryPayload = [];
+
   for (const res of race.results) {
-    const existingLog = await prisma.experienceHistory.findFirst({
-      where: { raceId: race.id, driverId: res.driverId },
-    });
-    if (existingLog) continue;
+    if (loggedDriverIds.has(res.driverId)) continue;
 
     const driver = res.driver;
     const { newLevel, newXp, pointsAwarded } = applyExperienceGain(
@@ -314,69 +361,77 @@ export async function homologateRaceResults(raceId: string, adminId: string) {
       res.xpEarned
     );
 
-    await prisma.driver.update({
-      where: { id: driver.id },
-      data: {
-        level: newLevel,
-        xp: newXp,
-        availablePoints: driver.availablePoints + pointsAwarded,
-      },
-    });
+    driverUpdates.push(
+      prisma.driver.update({
+        where: { id: driver.id },
+        data: {
+          level: newLevel,
+          xp: newXp,
+          availablePoints: driver.availablePoints + pointsAwarded,
+        },
+      })
+    );
 
-    await prisma.experienceHistory.create({
-      data: {
-        driverId: driver.id,
-        raceId: race.id,
-        xpGained: res.xpEarned,
-        reasonSummary: `${race.name}: P${res.finishPosition} (Grid P${res.gridPosition})${
-          res.isFastestLap ? " + Volta Rápida" : ""
-        }`,
-        breakdownJson: JSON.stringify({
-          finishPosition: res.finishPosition,
-          gridPosition: res.gridPosition,
-          pointsEarned: res.pointsEarned,
-          xpEarned: res.xpEarned,
-        }),
-        levelBefore: driver.level,
-        levelAfter: newLevel,
-        pointsAwarded,
-      },
+    expHistoryPayload.push({
+      driverId: driver.id,
+      raceId: race.id,
+      xpGained: res.xpEarned,
+      reasonSummary: `${race.name}: P${res.finishPosition} (Grid P${res.gridPosition})${
+        res.isFastestLap ? " + Volta Rápida" : ""
+      }`,
+      breakdownJson: JSON.stringify({
+        finishPosition: res.finishPosition,
+        gridPosition: res.gridPosition,
+        pointsEarned: res.pointsEarned,
+        xpEarned: res.xpEarned,
+      }),
+      levelBefore: driver.level,
+      levelAfter: newLevel,
+      pointsAwarded,
     });
   }
 
   const fastestResult = race.results.find((r) => r.isFastestLap);
-  if (
+  const shouldUpdateRecord =
     fastestResult &&
     (!race.circuit.lapRecordTimeMs ||
-      fastestResult.fastestLapTimeMs < race.circuit.lapRecordTimeMs)
-  ) {
-    await prisma.circuit.update({
-      where: { id: race.circuitId },
-      data: {
-        lapRecordTimeMs: fastestResult.fastestLapTimeMs,
-        lapRecordDriverName: fastestResult.driver.name,
-        lapRecordSeason: race.season.number,
-      },
-    });
-  }
+      fastestResult.fastestLapTimeMs < race.circuit.lapRecordTimeMs);
 
-  await prisma.race.update({
-    where: { id: raceId },
-    data: { status: "HOMOLOGATED" },
-  });
+  await prisma.$transaction([
+    ...driverUpdates,
+    ...(expHistoryPayload.length > 0
+      ? [prisma.experienceHistory.createMany({ data: expHistoryPayload })]
+      : []),
+    ...(shouldUpdateRecord && fastestResult
+      ? [
+          prisma.circuit.update({
+            where: { id: race.circuitId },
+            data: {
+              lapRecordTimeMs: fastestResult.fastestLapTimeMs,
+              lapRecordDriverName: fastestResult.driver.name,
+              lapRecordSeason: race.season.number,
+            },
+          }),
+        ]
+      : []),
+    prisma.race.update({
+      where: { id: raceId },
+      data: { status: "HOMOLOGATED" },
+    }),
+    prisma.auditLog.create({
+      data: {
+        adminId,
+        actionType: "RACE_HOMOLOGATE",
+        targetEntity: "Race",
+        targetId: raceId,
+        summary: `Resultados homologados para ${race.name}. XP e pontos creditados oficialmente.`,
+        reason: "Homologação oficial da Direção de Prova.",
+      },
+    }),
+  ]);
 
   await recalculateSeasonStandings(race.seasonId);
-
-  await prisma.auditLog.create({
-    data: {
-      adminId,
-      actionType: "RACE_HOMOLOGATE",
-      targetEntity: "Race",
-      targetId: raceId,
-      summary: `Resultados homologados para ${race.name}. XP e pontos creditados oficialmente.`,
-      reason: "Homologação oficial da Direção de Prova.",
-    },
-  });
+  invalidateCacheTags(["races", "standings", "drivers", "teams", "circuits", "sync"]);
 }
 
 /** Etapa Administrativa 4: Aplicar Punição ou Correção Auditada */
@@ -393,9 +448,12 @@ export async function applyRacePenalty(params: {
 
   const race = await prisma.race.findUnique({
     where: { id: raceId },
-    include: {
+    select: {
+      id: true,
+      name: true,
+      seasonId: true,
       results: {
-        include: { driver: true },
+        include: { driver: { select: { id: true, name: true } } },
         orderBy: { finishPosition: "asc" },
       },
     },
@@ -447,13 +505,29 @@ export async function applyRacePenalty(params: {
 
   const leaderTime = allUpdated[0]?.totalTimeMs ?? 0;
 
-  for (let i = 0; i < allUpdated.length; i++) {
-    const r = allUpdated[i];
+  const targetNewIdx = allUpdated.findIndex((r) => r.id === targetResult.id);
+  const targetNewPos =
+    targetNewIdx >= 0 ? targetNewIdx + 1 : targetResult.finishPosition;
+  const afterTargetState =
+    targetNewIdx >= 0
+      ? {
+          finishPosition: targetNewPos,
+          totalTimeMs: allUpdated[targetNewIdx].totalTimeMs,
+          penaltySeconds: allUpdated[targetNewIdx].penaltySeconds,
+          status: allUpdated[targetNewIdx].status,
+          pointsEarned: getPointsForPosition(
+            targetNewPos,
+            allUpdated[targetNewIdx].status
+          ),
+        }
+      : null;
+
+  const positionUpdates = allUpdated.map((r, i) => {
     const newPos = i + 1;
     const prev = i > 0 ? allUpdated[i - 1] : null;
     const newPoints = getPointsForPosition(newPos, r.status);
 
-    await prisma.raceResult.update({
+    return prisma.raceResult.update({
       where: { id: r.id },
       data: {
         finishPosition: newPos,
@@ -465,34 +539,32 @@ export async function applyRacePenalty(params: {
             : 0,
       },
     });
-  }
+  });
+
+  await prisma.$transaction([
+    ...positionUpdates,
+    prisma.race.update({
+      where: { id: raceId },
+      data: { updatedAt: new Date() },
+    }),
+    prisma.auditLog.create({
+      data: {
+        adminId,
+        actionType: disqualify ? "RESULT_CORRECTION" : "PENALTY_APPLIED",
+        targetEntity: "RaceResult",
+        targetId: targetResult.id,
+        summary: disqualify
+          ? `Desclassificação (DSQ) aplicada a ${targetResult.driver.name} em ${race.name}.`
+          : `Punição de +${penaltySeconds}s aplicada a ${targetResult.driver.name} em ${race.name} (P${targetResult.finishPosition} -> P${targetNewPos}).`,
+        previousState: prevSnapshot,
+        newState: JSON.stringify(afterTargetState),
+        reason,
+      },
+    }),
+  ]);
 
   await recalculateSeasonStandings(race.seasonId);
-
-  const afterTarget = await prisma.raceResult.findUnique({
-    where: { id: targetResult.id },
-  });
-
-  await prisma.auditLog.create({
-    data: {
-      adminId,
-      actionType: disqualify ? "RESULT_CORRECTION" : "PENALTY_APPLIED",
-      targetEntity: "RaceResult",
-      targetId: targetResult.id,
-      summary: disqualify
-        ? `Desclassificação (DSQ) aplicada a ${targetResult.driver.name} em ${race.name}.`
-        : `Punição de +${penaltySeconds}s aplicada a ${targetResult.driver.name} em ${race.name} (P${targetResult.finishPosition} -> P${afterTarget?.finishPosition}).`,
-      previousState: prevSnapshot,
-      newState: JSON.stringify({
-        finishPosition: afterTarget?.finishPosition,
-        totalTimeMs: afterTarget?.totalTimeMs,
-        penaltySeconds: afterTarget?.penaltySeconds,
-        status: afterTarget?.status,
-        pointsEarned: afterTarget?.pointsEarned,
-      }),
-      reason,
-    },
-  });
+  invalidateCacheTags(["races", "standings", "drivers", "teams", "sync"]);
 }
 
 /** Etapa Administrativa 5: Suspender Prova com Registro de Auditoria */
@@ -501,30 +573,35 @@ export async function suspendRace(
   reason: string,
   adminId: string
 ) {
-  const race = await prisma.race.findUnique({ where: { id: raceId } });
+  const race = await prisma.race.findUnique({
+    where: { id: raceId },
+    select: { id: true, name: true, status: true, seasonId: true },
+  });
   if (!race) throw new Error("Corrida não encontrada.");
 
   const prevStatus = race.status;
-  await prisma.race.update({
-    where: { id: raceId },
-    data: {
-      status: "SUSPENDED",
-      suspensionReason: reason,
-    },
-  });
+  await prisma.$transaction([
+    prisma.race.update({
+      where: { id: raceId },
+      data: {
+        status: "SUSPENDED",
+        suspensionReason: reason,
+      },
+    }),
+    prisma.auditLog.create({
+      data: {
+        adminId,
+        actionType: "RACE_SUSPEND",
+        targetEntity: "Race",
+        targetId: raceId,
+        summary: `Prova ${race.name} SUSPENSA pela Direção de Prova.`,
+        previousState: JSON.stringify({ status: prevStatus }),
+        newState: JSON.stringify({ status: "SUSPENDED", suspensionReason: reason }),
+        reason,
+      },
+    }),
+  ]);
 
   await recalculateSeasonStandings(race.seasonId);
-
-  await prisma.auditLog.create({
-    data: {
-      adminId,
-      actionType: "RACE_SUSPEND",
-      targetEntity: "Race",
-      targetId: raceId,
-      summary: `Prova ${race.name} SUSPENSA pela Direção de Prova.`,
-      previousState: JSON.stringify({ status: prevStatus }),
-      newState: JSON.stringify({ status: "SUSPENDED", suspensionReason: reason }),
-      reason,
-    },
-  });
+  invalidateCacheTags(["races", "standings", "sync"]);
 }

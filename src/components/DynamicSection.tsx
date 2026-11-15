@@ -38,8 +38,8 @@ export function DynamicSection({
 
   const [status, setStatus] = useState<
     "LOADING" | "REVALIDATING" | "READY" | "ERROR"
-  >("LOADING");
-  const [hasPreviousSnapshot, setHasPreviousSnapshot] = useState(false);
+  >("READY");
+  const [hasPreviousSnapshot, setHasPreviousSnapshot] = useState(true);
 
   const verifySection = useCallback(
     async (isBackgroundRevalidate = false) => {
@@ -84,20 +84,14 @@ export function DynamicSection({
   );
 
   useEffect(() => {
-    let warmTimestamp: string | null = null;
+    // O conteúdo já chega renderizado pelo Server Component (SSR) na abertura da página.
+    // Evita disparar uma segunda requisição duplicada para /api/dynamic na montagem.
     try {
-      warmTimestamp = sessionStorage.getItem(cacheKey);
+      sessionStorage.setItem(cacheKey, new Date().toISOString());
     } catch {
-      warmTimestamp = null;
+      // Ignora restrições de storage privado
     }
-
-    if (warmTimestamp) {
-      setHasPreviousSnapshot(true);
-      verifySection(true);
-    } else {
-      verifySection(false);
-    }
-  }, [cacheKey, verifySection]);
+  }, [cacheKey]);
 
   if (status === "LOADING") {
     return (

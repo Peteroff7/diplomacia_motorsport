@@ -3,19 +3,24 @@ import Link from "next/link";
 import { prisma } from "@/lib/prisma";
 import { getActiveUser } from "@/lib/session";
 import { CreateDriverModal } from "@/components/CreateDriverModal";
+import { getOrSetCache } from "@/lib/server-cache";
 import { Users, ArrowRight, UserCheck } from "lucide-react";
 
 export const dynamic = "force-dynamic";
 
 export default async function DriversPage() {
-  const activeUser = await getActiveUser();
-  const drivers = await prisma.driver.findMany({
-    include: {
-      team: true,
-      attributes: true,
-    },
-    orderBy: [{ isTitular: "desc" }, { careerPoints: "desc" }],
-  });
+  const [activeUser, drivers] = await Promise.all([
+    getActiveUser(),
+    getOrSetCache("page:drivers", 15_000, ["drivers", "teams"], async () =>
+      prisma.driver.findMany({
+        include: {
+          team: true,
+          attributes: true,
+        },
+        orderBy: [{ isTitular: "desc" }, { careerPoints: "desc" }],
+      })
+    ),
+  ]);
 
   const titularDrivers = drivers.filter(
     (d) => d.isTitular && d.team?.status === "APPROVED"

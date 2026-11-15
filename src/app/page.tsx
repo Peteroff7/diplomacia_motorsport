@@ -5,6 +5,7 @@ import { formatLapTime, formatTotalRaceTime } from "@/engine/simulator";
 import { DynamicSection } from "@/components/DynamicSection";
 import { SponsorBannerDisplay } from "@/components/SponsorBannerDisplay";
 import { getSponsors } from "@/lib/sponsors";
+import { getCachedActiveSeason, getOrSetCache } from "@/lib/server-cache";
 import {
   Flag,
   Trophy,
@@ -22,31 +23,95 @@ export const dynamic = "force-dynamic";
 
 export default async function HomePage() {
   const [activeSeason, sponsors] = await Promise.all([
-    prisma.season.findFirst({
-      where: { status: "ACTIVE" },
-    }),
+    getCachedActiveSeason(),
     getSponsors(),
   ]);
 
-  const races = await prisma.race.findMany({
-    where: activeSeason ? { seasonId: activeSeason.id } : undefined,
-    include: {
-      circuit: true,
-      results: {
-        include: {
-          driver: true,
-          team: true,
-        },
-        orderBy: { finishPosition: "asc" },
-      },
-      events: {
-        where: { severity: { in: ["HIGHLIGHT", "CRITICAL"] } },
-        orderBy: { lap: "desc" },
-        take: 6,
-      },
-    },
-    orderBy: { roundNumber: "asc" },
-  });
+  const {
+    races,
+    driverStandings,
+    constructorStandings,
+    approvedTeamsCount,
+    totalDriversCount,
+  } = await getOrSetCache(
+    `page:home:${activeSeason?.id ?? "all"}`,
+    15_000,
+    ["season", "races", "standings", "teams", "drivers", "circuits"],
+    async () => {
+      const [
+        racesList,
+        driversStandingsList,
+        constructorsStandingsList,
+        approvedTeams,
+        titularDrivers,
+      ] = await Promise.all([
+        prisma.race.findMany({
+          where: activeSeason ? { seasonId: activeSeason.id } : undefined,
+          select: {
+            id: true,
+            seasonId: true,
+            circuitId: true,
+            roundNumber: true,
+            name: true,
+            scheduledAt: true,
+            weather: true,
+            status: true,
+            fastestLapDriverId: true,
+            fastestLapTimeMs: true,
+            suspensionReason: true,
+            circuit: true,
+            results: {
+              include: {
+                driver: true,
+                team: true,
+              },
+              orderBy: { finishPosition: "asc" },
+            },
+            events: {
+              where: { severity: { in: ["HIGHLIGHT", "CRITICAL"] } },
+              orderBy: { lap: "desc" },
+              take: 6,
+            },
+          },
+          orderBy: { roundNumber: "asc" },
+        }),
+        prisma.championshipStanding.findMany({
+          where: activeSeason
+            ? { seasonId: activeSeason.id, type: "DRIVER" }
+            : { type: "DRIVER" },
+          include: {
+            driver: { include: { team: true, attributes: true } },
+          },
+          orderBy: { position: "asc" },
+          take: 6,
+        }),
+        prisma.championshipStanding.findMany({
+          where: activeSeason
+            ? { seasonId: activeSeason.id, type: "CONSTRUCTOR" }
+            : { type: "CONSTRUCTOR" },
+          include: {
+            team: { include: { cars: true, drivers: true } },
+          },
+          orderBy: { position: "asc" },
+          take: 6,
+        }),
+        prisma.team.count({
+          where: { status: "APPROVED" },
+        }),
+        prisma.driver.count({
+          where: { isTitular: true },
+        }),
+      ]);
+
+      return {
+        races: racesList,
+        driverStandings: driversStandingsList,
+        constructorStandings: constructorsStandingsList,
+        approvedTeamsCount: approvedTeams,
+        totalDriversCount: titularDrivers,
+      };
+    }
+  );
 
   const completedRaces = races.filter(
     (r) => r.status === "HOMOLOGATED" || r.status === "COMPLETED"
@@ -56,35 +121,6 @@ export default async function HomePage() {
     races.find(
       (r) => r.status === "QUALIFYING_READY" || r.status === "SCHEDULED"
     ) || null;
-
-  const driverStandings = await prisma.championshipStanding.findMany({
-    where: activeSeason
-      ? { seasonId: activeSeason.id, type: "DRIVER" }
-      : { type: "DRIVER" },
-    include: {
-      driver: { include: { team: true, attributes: true } },
-    },
-    orderBy: { position: "asc" },
-    take: 6,
-  });
-
-  const constructorStandings = await prisma.championshipStanding.findMany({
-    where: activeSeason
-      ? { seasonId: activeSeason.id, type: "CONSTRUCTOR" }
-      : { type: "CONSTRUCTOR" },
-    include: {
-      team: { include: { cars: true, drivers: true } },
-    },
-    orderBy: { position: "asc" },
-    take: 6,
-  });
-
-  const approvedTeamsCount = await prisma.team.count({
-    where: { status: "APPROVED" },
-  });
-  const totalDriversCount = await prisma.driver.count({
-    where: { isTitular: true },
-  });
 
   const maxTeams = activeSeason?.maxTeams ?? 10;
   const openSlots = Math.max(0, maxTeams - approvedTeamsCount);

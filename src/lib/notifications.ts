@@ -1,4 +1,5 @@
 import { prisma } from "./prisma";
+import { getOrSetCache, invalidateCacheTags, setCacheValue } from "./server-cache";
 
 export type NotificationType =
   | "TEAM_INVITE" // Escuderia convidando piloto
@@ -40,10 +41,11 @@ export interface NotificationItem {
 
 export const NOTIFICATIONS_CONFIG_RECORD_ID = "system-notifications-data";
 
-export async function getNotificationsStore(): Promise<NotificationItem[]> {
+async function fetchNotificationsFromDb(): Promise<NotificationItem[]> {
   try {
     const record = await prisma.auditLog.findUnique({
       where: { id: NOTIFICATIONS_CONFIG_RECORD_ID },
+      select: { newState: true },
     });
     if (!record || !record.newState) {
       return [];
@@ -56,6 +58,20 @@ export async function getNotificationsStore(): Promise<NotificationItem[]> {
   }
 }
 
+export async function getNotificationsStore(options?: {
+  fresh?: boolean;
+}): Promise<NotificationItem[]> {
+  if (options?.fresh) {
+    return fetchNotificationsFromDb();
+  }
+  return getOrSetCache(
+    "notifications:store",
+    15_000,
+    ["notifications"],
+    fetchNotificationsFromDb
+  );
+}
+
 export async function saveNotificationsStore(
   items: NotificationItem[]
 ): Promise<void> {
@@ -63,39 +79,54 @@ export async function saveNotificationsStore(
   const trimmed = items.slice(0, 200);
   const payload = JSON.stringify(trimmed);
 
-  // Garante um adminId válido cadastrado na tabela User para respeitar a foreign key
-  let admin = await prisma.user.findFirst({
-    where: { role: "ADMIN" },
-  });
-  if (!admin) {
-    admin = await prisma.user.findFirst();
-  }
-  const validAdminId = admin ? admin.id : "user-admin";
-
-  await prisma.auditLog.upsert({
+  // Tenta atualizar diretamente o registro existente sem consultar a tabela User
+  const updatedCount = await prisma.auditLog.updateMany({
     where: { id: NOTIFICATIONS_CONFIG_RECORD_ID },
-    update: {
+    data: {
       newState: payload,
       summary: `Central de notificações atualizada (${trimmed.length} itens).`,
     },
-    create: {
-      id: NOTIFICATIONS_CONFIG_RECORD_ID,
-      adminId: validAdminId,
-      actionType: "NOTIFICATIONS_CONFIG",
-      targetEntity: "Notification",
-      targetId: "global",
-      summary: `Central de notificações inicializada (${trimmed.length} itens).`,
-      previousState: "[]",
-      newState: payload,
-      reason: "Armazenamento unificado de notificações e convites.",
-    },
   });
+
+  if (updatedCount.count === 0) {
+    // Registro ainda não existe: busca adminId apenas na criação inicial
+    let admin = await prisma.user.findFirst({
+      where: { role: "ADMIN" },
+      select: { id: true },
+    });
+    if (!admin) {
+      admin = await prisma.user.findFirst({ select: { id: true } });
+    }
+    const validAdminId = admin ? admin.id : "user-admin";
+
+    await prisma.auditLog.upsert({
+      where: { id: NOTIFICATIONS_CONFIG_RECORD_ID },
+      update: {
+        newState: payload,
+        summary: `Central de notificações atualizada (${trimmed.length} itens).`,
+      },
+      create: {
+        id: NOTIFICATIONS_CONFIG_RECORD_ID,
+        adminId: validAdminId,
+        actionType: "NOTIFICATIONS_CONFIG",
+        targetEntity: "Notification",
+        targetId: "global",
+        summary: `Central de notificações inicializada (${trimmed.length} itens).`,
+        previousState: "[]",
+        newState: payload,
+        reason: "Armazenamento unificado de notificações e convites.",
+      },
+    });
+  }
+
+  invalidateCacheTags(["notifications"]);
+  setCacheValue("notifications:store", trimmed, 15_000, ["notifications"]);
 }
 
 export async function createNotification(
   notif: Omit<NotificationItem, "id" | "createdAt" | "read">
 ): Promise<NotificationItem> {
-  const store = await getNotificationsStore();
+  const store = await getNotificationsStore({ fresh: true });
   const newItem: NotificationItem = {
     ...notif,
     id: `notif-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,

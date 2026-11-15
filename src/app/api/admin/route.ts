@@ -17,6 +17,7 @@ import {
   SponsorSlot,
   SPONSOR_SLOT_LABELS,
 } from "@/lib/sponsors";
+import { invalidateAllServerCache } from "@/lib/server-cache";
 
 const ADMIN_ONLY_ACTIONS = [
   "AUTHORIZE_TEAM_REQUEST",
@@ -992,7 +993,7 @@ export async function POST(req: NextRequest) {
         ? (slot as SponsorSlot)
         : "HOME_MAIN";
 
-      const currentSponsors = await getSponsors();
+      const currentSponsors = await getSponsors({ fresh: true });
       const newSponsor: SponsorBanner = {
         id: `sp_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
         name: String(name).trim(),
@@ -1022,7 +1023,7 @@ export async function POST(req: NextRequest) {
 
     if (action === "DELETE_SPONSOR") {
       const { sponsorId } = body;
-      const currentSponsors = await getSponsors();
+      const currentSponsors = await getSponsors({ fresh: true });
       const target = currentSponsors.find((s) => s.id === sponsorId);
       if (!target) {
         return NextResponse.json(
@@ -1106,5 +1107,8 @@ export async function POST(req: NextRequest) {
     const message =
       err instanceof Error ? err.message : "Erro na operação administrativa.";
     return NextResponse.json({ error: message }, { status: 500 });
+  } finally {
+    // Garante invalidação imediata de todo o cache em memória após qualquer mutação administrativa
+    invalidateAllServerCache();
   }
 }

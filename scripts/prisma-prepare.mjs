@@ -51,10 +51,18 @@ try {
 }
 
 if (shouldDeployPush && dbUrl.startsWith("postgres")) {
-  console.log(
-    "🚀 [Prisma Deploy] Sincronizando schema com banco Neon PostgreSQL (prisma db push)..."
-  );
-  execSync("npx prisma db push --accept-data-loss", { stdio: "inherit" });
+  const migrationsDir = path.join(prismaDir, "migrations");
+  if (fs.existsSync(migrationsDir) && fs.readdirSync(migrationsDir).length > 0) {
+    console.log(
+      "🚀 [Prisma Deploy] Aplicando migrations controladas no Neon PostgreSQL (prisma migrate deploy)..."
+    );
+    execSync("npx prisma migrate deploy", { stdio: "inherit" });
+  } else {
+    console.log(
+      "🚀 [Prisma Deploy] Sincronizando schema de forma segura (sem perda de dados) no Neon PostgreSQL (prisma db push --skip-generate)..."
+    );
+    execSync("npx prisma db push --skip-generate", { stdio: "inherit" });
+  }
   console.log(
     "🌱 [Prisma Deploy] Verificando seed inicial da temporada no Neon..."
   );

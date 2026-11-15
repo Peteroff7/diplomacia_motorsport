@@ -1,33 +1,56 @@
 import { prisma } from "./prisma";
 import { getPointsForPosition } from "@/engine/progression";
+import { invalidateCacheTags } from "./server-cache";
 
 /**
  * Recalcula integralmente a tabela de Classificação de Pilotos e Construtores
  * de uma temporada a partir de todas as corridas HOMOLOGADAS (ou COMPLETED).
  */
 export async function recalculateSeasonStandings(seasonId: string) {
-  const season = await prisma.season.findUnique({
-    where: { id: seasonId },
-    include: {
-      races: {
-        where: {
-          status: { in: ["COMPLETED", "HOMOLOGATED"] },
-        },
-        include: {
-          results: true,
+  const [season, drivers, teams] = await Promise.all([
+    prisma.season.findUnique({
+      where: { id: seasonId },
+      select: {
+        id: true,
+        races: {
+          where: {
+            status: { in: ["COMPLETED", "HOMOLOGATED"] },
+          },
+          select: {
+            id: true,
+            results: {
+              select: {
+                driverId: true,
+                teamId: true,
+                finishPosition: true,
+                gridPosition: true,
+                status: true,
+                isFastestLap: true,
+              },
+            },
+          },
         },
       },
-    },
-  });
+    }),
+    prisma.driver.findMany({
+      select: {
+        id: true,
+        teamId: true,
+        careerRaces: true,
+        careerWins: true,
+        careerPodiums: true,
+        careerPoles: true,
+        careerFastestLaps: true,
+        careerPoints: true,
+      },
+    }),
+    prisma.team.findMany({
+      where: { status: "APPROVED" },
+      select: { id: true },
+    }),
+  ]);
 
   if (!season) return;
-
-  const drivers = await prisma.driver.findMany({
-    include: { team: true },
-  });
-  const teams = await prisma.team.findMany({
-    where: { status: "APPROVED" },
-  });
 
   const driverStats = new Map<
     string,
@@ -133,49 +156,46 @@ export async function recalculateSeasonStandings(seasonId: string) {
     return b.poles - a.poles;
   });
 
-  // Limpa standings anteriores da temporada e insere os novos
-  await prisma.championshipStanding.deleteMany({
-    where: { seasonId },
-  });
+  // Limpa standings anteriores da temporada e insere os novos em lote (createMany)
+  const standingsPayload = [
+    ...sortedDrivers.map((ds, i) => ({
+      seasonId,
+      type: "DRIVER",
+      position: i + 1,
+      driverId: ds.driverId,
+      teamId: ds.teamId,
+      points: ds.points,
+      wins: ds.wins,
+      podiums: ds.podiums,
+      poles: ds.poles,
+      fastestLaps: ds.fastestLaps,
+      racesCount: ds.racesCount,
+      dnfs: ds.dnfs,
+    })),
+    ...sortedTeams.map((ts, i) => ({
+      seasonId,
+      type: "CONSTRUCTOR",
+      position: i + 1,
+      driverId: null,
+      teamId: ts.teamId,
+      points: ts.points,
+      wins: ts.wins,
+      podiums: ts.podiums,
+      poles: ts.poles,
+      fastestLaps: ts.fastestLaps,
+      racesCount: ts.racesCount,
+      dnfs: ts.dnfs,
+    })),
+  ];
 
-  for (let i = 0; i < sortedDrivers.length; i++) {
-    const ds = sortedDrivers[i];
-    await prisma.championshipStanding.create({
-      data: {
-        seasonId,
-        type: "DRIVER",
-        position: i + 1,
-        driverId: ds.driverId,
-        teamId: ds.teamId,
-        points: ds.points,
-        wins: ds.wins,
-        podiums: ds.podiums,
-        poles: ds.poles,
-        fastestLaps: ds.fastestLaps,
-        racesCount: ds.racesCount,
-        dnfs: ds.dnfs,
-      },
-    });
-  }
-
-  for (let i = 0; i < sortedTeams.length; i++) {
-    const ts = sortedTeams[i];
-    await prisma.championshipStanding.create({
-      data: {
-        seasonId,
-        type: "CONSTRUCTOR",
-        position: i + 1,
-        teamId: ts.teamId,
-        points: ts.points,
-        wins: ts.wins,
-        podiums: ts.podiums,
-        poles: ts.poles,
-        fastestLaps: ts.fastestLaps,
-        racesCount: ts.racesCount,
-        dnfs: ts.dnfs,
-      },
-    });
-  }
+  await prisma.$transaction([
+    prisma.championshipStanding.deleteMany({
+      where: { seasonId },
+    }),
+    ...(standingsPayload.length > 0
+      ? [prisma.championshipStanding.createMany({ data: standingsPayload })]
+      : []),
+  ]);
 
   // Atualiza estatísticas históricas permanentes de todos os pilotos (Seção 15)
   const allResults = await prisma.raceResult.findMany({
@@ -184,10 +204,30 @@ export async function recalculateSeasonStandings(seasonId: string) {
         status: { in: ["COMPLETED", "HOMOLOGATED"] },
       },
     },
+    select: {
+      driverId: true,
+      finishPosition: true,
+      gridPosition: true,
+      status: true,
+      isFastestLap: true,
+      pointsEarned: true,
+    },
   });
 
+  const resultsByDriver = new Map<string, typeof allResults>();
+  for (const r of allResults) {
+    const list = resultsByDriver.get(r.driverId);
+    if (list) {
+      list.push(r);
+    } else {
+      resultsByDriver.set(r.driverId, [r]);
+    }
+  }
+
+  const driverUpdates = [];
   for (const d of drivers) {
-    const dResults = allResults.filter((r) => r.driverId === d.id);
+    const dResults = resultsByDriver.get(d.id) ?? [];
+    const careerRaces = dResults.length;
     const careerWins = dResults.filter(
       (r) => r.finishPosition === 1 && r.status === "FINISHED"
     ).length;
@@ -198,17 +238,35 @@ export async function recalculateSeasonStandings(seasonId: string) {
     const careerFastestLaps = dResults.filter((r) => r.isFastestLap).length;
     const careerPoints = dResults.reduce((acc, r) => acc + r.pointsEarned, 0);
 
-    await prisma.driver.update({
-      where: { id: d.id },
-      data: {
-        careerRaces: dResults.length,
-        careerWins,
-        careerPodiums,
-        careerPoles,
-        careerFastestLaps,
-        careerPoints,
-      },
-    });
+    // Só envia UPDATE para o banco se algum indicador de carreira realmente mudou
+    if (
+      d.careerRaces !== careerRaces ||
+      d.careerWins !== careerWins ||
+      d.careerPodiums !== careerPodiums ||
+      d.careerPoles !== careerPoles ||
+      d.careerFastestLaps !== careerFastestLaps ||
+      d.careerPoints !== careerPoints
+    ) {
+      driverUpdates.push(
+        prisma.driver.update({
+          where: { id: d.id },
+          data: {
+            careerRaces,
+            careerWins,
+            careerPodiums,
+            careerPoles,
+            careerFastestLaps,
+            careerPoints,
+          },
+        })
+      );
+    }
   }
+
+  if (driverUpdates.length > 0) {
+    await prisma.$transaction(driverUpdates);
+  }
+
+  invalidateCacheTags(["standings", "drivers", "teams", "sync"]);
 }
 

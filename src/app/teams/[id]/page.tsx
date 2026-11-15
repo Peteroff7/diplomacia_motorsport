@@ -32,40 +32,49 @@ export default async function TeamDetailPage({
   params: { id: string };
 }) {
   const isAdmin = isAdminAuthenticated();
-  const [activeUser, notificationsStore] = await Promise.all([
+  const [activeUser, notificationsStore, team] = await Promise.all([
     getActiveUser(),
     getNotificationsStore(),
-  ]);
-  const team = await prisma.team.findUnique({
-    where: { id: params.id },
-    include: {
-      owner: true,
-      drivers: {
-        include: { attributes: true },
-        orderBy: { number: "asc" },
-      },
-      cars: {
-        include: { season: true },
-        orderBy: { updatedAt: "desc" },
-      },
-      developments: {
-        orderBy: { createdAt: "desc" },
-        take: 10,
-      },
-      standings: {
-        where: { type: "CONSTRUCTOR" },
-        include: { season: true },
-      },
-      raceResults: {
-        include: {
-          race: { include: { circuit: true } },
-          driver: true,
+    prisma.team.findUnique({
+      where: { id: params.id },
+      include: {
+        owner: true,
+        drivers: {
+          include: { attributes: true },
+          orderBy: { number: "asc" },
         },
-        orderBy: { createdAt: "desc" },
-        take: 20,
+        cars: {
+          include: { season: true },
+          orderBy: { updatedAt: "desc" },
+        },
+        developments: {
+          orderBy: { createdAt: "desc" },
+          take: 10,
+        },
+        standings: {
+          where: { type: "CONSTRUCTOR" },
+          include: { season: true },
+        },
+        raceResults: {
+          include: {
+            race: {
+              select: {
+                id: true,
+                roundNumber: true,
+                name: true,
+                circuit: {
+                  select: { id: true, name: true, country: true, city: true },
+                },
+              },
+            },
+            driver: true,
+          },
+          orderBy: { createdAt: "desc" },
+          take: 20,
+        },
       },
-    },
-  });
+    }),
+  ]);
 
   if (!team) {
     notFound();

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getActiveUser } from "@/lib/session";
+import { getCachedActiveSeason, getOrSetCache } from "@/lib/server-cache";
 
 /**
  * Endpoint de Carregamento Sob Demanda de Informações Dinâmicas e Competitivas (Melhoria 3)
@@ -13,31 +14,37 @@ export async function GET(req: NextRequest) {
     const raceId = req.nextUrl.searchParams.get("raceId");
     const serverUpdatedAt = new Date().toISOString();
 
-    const activeSeason = await prisma.season.findFirst({
-      where: { status: "ACTIVE" },
-    });
+    const activeSeason = await getCachedActiveSeason();
 
     if (section === "standings") {
-      const [driverStandings, constructorStandings] = await Promise.all([
-        prisma.championshipStanding.findMany({
-          where: activeSeason
-            ? { seasonId: activeSeason.id, type: "DRIVER" }
-            : { type: "DRIVER" },
-          include: {
-            driver: { include: { team: true, attributes: true } },
-          },
-          orderBy: { position: "asc" },
-        }),
-        prisma.championshipStanding.findMany({
-          where: activeSeason
-            ? { seasonId: activeSeason.id, type: "CONSTRUCTOR" }
-            : { type: "CONSTRUCTOR" },
-          include: {
-            team: { include: { cars: true, drivers: true } },
-          },
-          orderBy: { position: "asc" },
-        }),
-      ]);
+      const { driverStandings, constructorStandings } = await getOrSetCache(
+        `dynamic:standings:${activeSeason?.id ?? "all"}`,
+        20_000,
+        ["standings", "teams", "drivers"],
+        async () => {
+          const [drivers, constructors] = await Promise.all([
+            prisma.championshipStanding.findMany({
+              where: activeSeason
+                ? { seasonId: activeSeason.id, type: "DRIVER" }
+                : { type: "DRIVER" },
+              include: {
+                driver: { include: { team: true, attributes: true } },
+              },
+              orderBy: { position: "asc" },
+            }),
+            prisma.championshipStanding.findMany({
+              where: activeSeason
+                ? { seasonId: activeSeason.id, type: "CONSTRUCTOR" }
+                : { type: "CONSTRUCTOR" },
+              include: {
+                team: { include: { cars: true, drivers: true } },
+              },
+              orderBy: { position: "asc" },
+            }),
+          ]);
+          return { driverStandings: drivers, constructorStandings: constructors };
+        }
+      );
 
       return NextResponse.json({
         section: "standings",
@@ -48,18 +55,37 @@ export async function GET(req: NextRequest) {
     }
 
     if (section === "calendar") {
-      const races = await prisma.race.findMany({
-        where: activeSeason ? { seasonId: activeSeason.id } : undefined,
-        include: {
-          circuit: true,
-          results: {
-            where: { finishPosition: { lte: 3 }, status: "FINISHED" },
-            include: { driver: true, team: true },
-            orderBy: { finishPosition: "asc" },
-          },
-        },
-        orderBy: { roundNumber: "asc" },
-      });
+      const races = await getOrSetCache(
+        `dynamic:calendar:${activeSeason?.id ?? "all"}`,
+        20_000,
+        ["races", "circuits"],
+        async () =>
+          prisma.race.findMany({
+            where: activeSeason ? { seasonId: activeSeason.id } : undefined,
+            select: {
+              id: true,
+              seasonId: true,
+              circuitId: true,
+              roundNumber: true,
+              name: true,
+              scheduledAt: true,
+              weather: true,
+              status: true,
+              randomSeed: true,
+              fastestLapDriverId: true,
+              fastestLapTimeMs: true,
+              suspensionReason: true,
+              updatedAt: true,
+              circuit: true,
+              results: {
+                where: { finishPosition: { lte: 3 }, status: "FINISHED" },
+                include: { driver: true, team: true },
+                orderBy: { finishPosition: "asc" },
+              },
+            },
+            orderBy: { roundNumber: "asc" },
+          })
+      );
 
       return NextResponse.json({
         section: "calendar",
@@ -70,33 +96,70 @@ export async function GET(req: NextRequest) {
 
     if (section === "race_results") {
       const race = raceId
-        ? await prisma.race.findUnique({
-            where: { id: raceId },
-            include: {
-              circuit: true,
-              results: {
-                include: { driver: true, team: true },
-                orderBy: { finishPosition: "asc" },
-              },
-              events: {
-                orderBy: [{ lap: "asc" }, { createdAt: "asc" }],
-              },
-            },
-          })
-        : await prisma.race.findFirst({
-            where: {
-              status: { in: ["HOMOLOGATED", "COMPLETED"] },
-              ...(activeSeason ? { seasonId: activeSeason.id } : {}),
-            },
-            include: {
-              circuit: true,
-              results: {
-                include: { driver: true, team: true },
-                orderBy: { finishPosition: "asc" },
-              },
-            },
-            orderBy: { roundNumber: "desc" },
-          });
+        ? await getOrSetCache(
+            `dynamic:race_results:${raceId}`,
+            15_000,
+            ["races"],
+            async () =>
+              prisma.race.findUnique({
+                where: { id: raceId },
+                select: {
+                  id: true,
+                  seasonId: true,
+                  circuitId: true,
+                  roundNumber: true,
+                  name: true,
+                  scheduledAt: true,
+                  weather: true,
+                  status: true,
+                  fastestLapDriverId: true,
+                  fastestLapTimeMs: true,
+                  suspensionReason: true,
+                  qualyResultsJson: true,
+                  updatedAt: true,
+                  circuit: true,
+                  results: {
+                    include: { driver: true, team: true },
+                    orderBy: { finishPosition: "asc" },
+                  },
+                  events: {
+                    orderBy: [{ lap: "asc" }, { createdAt: "asc" }],
+                  },
+                },
+              })
+          )
+        : await getOrSetCache(
+            `dynamic:race_results:latest:${activeSeason?.id ?? "all"}`,
+            15_000,
+            ["races"],
+            async () =>
+              prisma.race.findFirst({
+                where: {
+                  status: { in: ["HOMOLOGATED", "COMPLETED"] },
+                  ...(activeSeason ? { seasonId: activeSeason.id } : {}),
+                },
+                select: {
+                  id: true,
+                  seasonId: true,
+                  circuitId: true,
+                  roundNumber: true,
+                  name: true,
+                  scheduledAt: true,
+                  weather: true,
+                  status: true,
+                  fastestLapDriverId: true,
+                  fastestLapTimeMs: true,
+                  suspensionReason: true,
+                  updatedAt: true,
+                  circuit: true,
+                  results: {
+                    include: { driver: true, team: true },
+                    orderBy: { finishPosition: "asc" },
+                  },
+                },
+                orderBy: { roundNumber: "desc" },
+              })
+          );
 
       return NextResponse.json({
         section: "race_results",
@@ -139,25 +202,31 @@ export async function GET(req: NextRequest) {
     }
 
     if (section === "registrations") {
-      const user = await getActiveUser();
-      const approvedTeamsCount = await prisma.team.count({
-        where: { status: "APPROVED" },
-      });
-      const titularDriversCount = await prisma.driver.count({
-        where: { isTitular: true },
-      });
-      const myTeam = user
-        ? await prisma.team.findUnique({ where: { ownerId: user.id } })
-        : null;
+      const [user, counts] = await Promise.all([
+        getActiveUser(),
+        getOrSetCache(
+          "dynamic:registrations:counts",
+          15_000,
+          ["teams", "drivers"],
+          async () => {
+            const [approvedTeamsCount, titularDriversCount] = await Promise.all([
+              prisma.team.count({ where: { status: "APPROVED" } }),
+              prisma.driver.count({ where: { isTitular: true } }),
+            ]);
+            return { approvedTeamsCount, titularDriversCount };
+          }
+        ),
+      ]);
+      const myTeam = user?.ownedTeam ?? null;
 
       return NextResponse.json({
         section: "registrations",
         serverUpdatedAt,
-        approvedTeamsCount,
+        approvedTeamsCount: counts.approvedTeamsCount,
         maxTeams: activeSeason?.maxTeams ?? 10,
         teamCreationCost: activeSeason?.teamCreationCost ?? 500000,
         registrationOpen: activeSeason?.registrationOpen ?? true,
-        titularDriversCount,
+        titularDriversCount: counts.titularDriversCount,
         myTeamStatus: myTeam?.status ?? null,
         myTeamName: myTeam?.name ?? null,
         myTeamRejectionReason: myTeam?.rejectionReason ?? null,

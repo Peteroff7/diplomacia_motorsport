@@ -133,10 +133,21 @@ async function getMeta(db: IDBDatabase): Promise<CacheMeta | null> {
   });
 }
 
-/** Armazena imagens e arquivos estáticos no Cache Storage do navegador */
+/** Armazena imagens e arquivos estáticos reais no Cache Storage do navegador */
 export async function cacheStaticAssets(urls: (string | null | undefined)[]) {
   if (typeof window === "undefined" || !("caches" in window)) return;
-  const validUrls = urls.filter((u): u is string => Boolean(u && u.trim()));
+  const validUrls = urls.filter((u): u is string => {
+    if (!u) return false;
+    const trimmed = u.trim();
+    if (!trimmed || trimmed.startsWith("{") || trimmed.startsWith("data:")) {
+      return false;
+    }
+    return (
+      trimmed.startsWith("http://") ||
+      trimmed.startsWith("https://") ||
+      trimmed.startsWith("/")
+    );
+  });
   if (validUrls.length === 0) return;
 
   try {
@@ -203,6 +214,27 @@ export async function syncPersistentCache(forceFull = false): Promise<{
   counts: { teams: number; drivers: number; circuits: number };
 }> {
   const existing = await readCachedCatalog();
+
+  // Evita chamadas repetitivas a /api/sync durante navegação entre páginas se já sincronizou nos últimos 60s
+  if (
+    !forceFull &&
+    existing.lastSyncAt &&
+    existing.schemaVersion === CACHE_SCHEMA_VERSION
+  ) {
+    const elapsedMs = Date.now() - Date.parse(existing.lastSyncAt);
+    if (!isNaN(elapsedMs) && elapsedMs >= 0 && elapsedMs < 60_000) {
+      return {
+        synced: true,
+        fromFallbackCache: false,
+        lastSyncAt: existing.lastSyncAt,
+        counts: {
+          teams: existing.teams.length,
+          drivers: existing.drivers.length,
+          circuits: existing.circuits.length,
+        },
+      };
+    }
+  }
 
   try {
     const useIncremental =

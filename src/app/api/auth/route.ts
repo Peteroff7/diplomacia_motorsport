@@ -14,6 +14,7 @@ import {
   getNotificationsStore,
   saveNotificationsStore,
 } from "@/lib/notifications";
+import { invalidateCacheTags } from "@/lib/server-cache";
 
 export async function GET() {
   const activeUser = await getActiveUser();
@@ -403,5 +404,7 @@ export async function POST(req: NextRequest) {
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : "Erro interno";
     return NextResponse.json({ error: message }, { status: 500 });
+  } finally {
+    invalidateCacheTags(["user", "teams", "drivers", "sync"]);
   }
 }
