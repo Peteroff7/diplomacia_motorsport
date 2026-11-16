@@ -101,26 +101,42 @@ export default async function DriversPage() {
                 />
 
                 <div className="flex items-start justify-between">
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <span className="font-display text-xl font-black text-slate-300">
-                        #{drv.number}
-                      </span>
-                      <span className="rounded bg-slate-800 px-1.5 py-0.5 font-mono text-[10px] font-bold text-slate-300">
+                  <div className="flex items-start gap-3">
+                    {drv.avatarUrl ? (
+                      <img
+                        src={drv.avatarUrl}
+                        alt={drv.name}
+                        className="h-12 w-12 shrink-0 rounded-xl object-cover border border-white/10 shadow-sm"
+                      />
+                    ) : (
+                      <div
+                        className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl font-display text-sm font-black text-white shadow-sm border border-white/5"
+                        style={{ backgroundColor: teamColor }}
+                      >
                         {drv.code}
-                      </span>
-                      <span className="text-[10px] font-bold uppercase text-slate-500">
-                        {drv.nationality}
-                      </span>
+                      </div>
+                    )}
+                    <div>
+                      <div className="flex items-center gap-2">
+                        <span className="font-display text-lg font-black text-slate-300">
+                          #{drv.number}
+                        </span>
+                        <span className="rounded bg-slate-800 px-1.5 py-0.5 font-mono text-[10px] font-bold text-slate-300">
+                          {drv.code}
+                        </span>
+                        <span className="text-[10px] font-bold uppercase text-slate-500">
+                          {drv.nationality}
+                        </span>
+                      </div>
+                      <h2 className="mt-0.5 font-display text-base font-bold uppercase text-white group-hover:text-red-400">
+                        {drv.name}
+                      </h2>
+                      <p className="text-xs text-slate-400">
+                        {teamApproved && drv.team
+                          ? drv.team.name
+                          : "Agente Livre (Sem Escuderia Aprovada)"}
+                      </p>
                     </div>
-                    <h2 className="mt-1 font-display text-base font-bold uppercase text-white group-hover:text-red-400">
-                      {drv.name}
-                    </h2>
-                    <p className="text-xs text-slate-400">
-                      {teamApproved && drv.team
-                        ? drv.team.name
-                        : "Agente Livre (Sem Escuderia Aprovada)"}
-                    </p>
                   </div>
 
                   <div className="text-right">

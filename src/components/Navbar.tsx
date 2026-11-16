@@ -25,6 +25,7 @@ import {
   LogOut,
   User,
   Trash2,
+  Download,
 } from "lucide-react";
 
 interface UserOption {
@@ -32,6 +33,7 @@ interface UserOption {
   name: string;
   email: string;
   role: string;
+  avatarUrl?: string | null;
   ownedTeam?: {
     id: string;
     name: string;
@@ -190,13 +192,21 @@ export function Navbar({
                   disabled={loading}
                   className="flex max-w-[170px] sm:max-w-none items-center gap-2 rounded-lg border border-motorsport-border bg-motorsport-surface px-2.5 py-1.5 sm:px-3 text-left text-xs transition hover:border-slate-600"
                 >
-                  <span
-                    className="h-2.5 w-2.5 shrink-0 rounded-full"
-                    style={{
-                      backgroundColor:
-                        activeUser.ownedTeam?.primaryColor || "#10B981",
-                    }}
-                  />
+                  {activeUser.avatarUrl ? (
+                    <img
+                      src={activeUser.avatarUrl}
+                      alt={activeUser.name}
+                      className="h-6 w-6 shrink-0 rounded-full object-cover border border-slate-700"
+                    />
+                  ) : (
+                    <span
+                      className="h-2.5 w-2.5 shrink-0 rounded-full"
+                      style={{
+                        backgroundColor:
+                          activeUser.ownedTeam?.primaryColor || "#10B981",
+                      }}
+                    />
+                  )}
                   <div className="min-w-0">
                     <div className="flex items-center gap-1.5 font-semibold text-white">
                       <span className="truncate text-[11px] sm:text-xs">
@@ -228,12 +238,31 @@ export function Navbar({
                 {userMenuOpen && (
                   <div className="fixed inset-x-3 top-14 sm:absolute sm:inset-x-auto sm:right-0 sm:top-12 z-50 sm:w-72 rounded-xl border border-motorsport-border bg-[#10131C] p-3 shadow-2xl">
                     <div className="mb-2 flex items-center justify-between border-b border-motorsport-border px-1 pb-2">
-                      <div className="min-w-0">
-                        <div className="font-semibold text-white text-xs truncate">
-                          {activeUser.name}
-                        </div>
-                        <div className="text-[10px] text-slate-400 truncate">
-                          {activeUser.email}
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        {activeUser.avatarUrl ? (
+                          <img
+                            src={activeUser.avatarUrl}
+                            alt={activeUser.name}
+                            className="h-8 w-8 shrink-0 rounded-full object-cover border border-slate-700"
+                          />
+                        ) : (
+                          <div
+                            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-xs font-bold text-white shadow"
+                            style={{
+                              backgroundColor:
+                                activeUser.ownedTeam?.primaryColor || "#E10600",
+                            }}
+                          >
+                            {activeUser.name.slice(0, 1).toUpperCase()}
+                          </div>
+                        )}
+                        <div className="min-w-0">
+                          <div className="font-semibold text-white text-xs truncate">
+                            {activeUser.name}
+                          </div>
+                          <div className="text-[10px] text-slate-400 truncate">
+                            {activeUser.email}
+                          </div>
                         </div>
                       </div>
                       <button
@@ -281,6 +310,24 @@ export function Navbar({
                           </span>
                         </Link>
                       )}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setUserMenuOpen(false);
+                          window.dispatchEvent(
+                            new CustomEvent("dpm-open-pwa-install")
+                          );
+                        }}
+                        className="flex items-center justify-between w-full rounded-lg px-2.5 py-2 text-slate-300 hover:bg-slate-800/70 hover:text-white transition"
+                      >
+                        <div className="flex items-center gap-2">
+                          <Download className="h-3.5 w-3.5 text-red-400" />
+                          <span>Instalar Aplicativo</span>
+                        </div>
+                        <span className="rounded bg-motorsport-red/20 px-1.5 py-0.5 font-mono text-[9px] font-bold uppercase text-red-300">
+                          App PWA
+                        </span>
+                      </button>
                     </div>
 
                     <div className="mt-2 border-t border-motorsport-border pt-2 space-y-1.5">
@@ -402,15 +449,32 @@ export function Navbar({
             <div className="mt-3 flex items-center justify-between gap-2">
               {activeUser ? (
                 <div className="flex flex-1 items-center justify-between gap-2 rounded-xl border border-motorsport-border bg-motorsport-surface p-2.5">
-                  <div className="min-w-0">
-                    <div className="text-xs font-bold text-white truncate">
-                      {activeUser.name}
-                    </div>
-                    <div className="text-[10px] text-slate-400 truncate">
-                      {activeUser.ownedTeam?.name ||
-                        (activeUser.driver
-                          ? `Piloto #${activeUser.driver.number} (${activeUser.driver.code})`
-                          : activeUser.email)}
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    {activeUser.avatarUrl ? (
+                      <img
+                        src={activeUser.avatarUrl}
+                        alt={activeUser.name}
+                        className="h-7 w-7 shrink-0 rounded-full object-cover border border-slate-700"
+                      />
+                    ) : (
+                      <span
+                        className="h-2.5 w-2.5 shrink-0 rounded-full"
+                        style={{
+                          backgroundColor:
+                            activeUser.ownedTeam?.primaryColor || "#10B981",
+                        }}
+                      />
+                    )}
+                    <div className="min-w-0">
+                      <div className="text-xs font-bold text-white truncate">
+                        {activeUser.name}
+                      </div>
+                      <div className="text-[10px] text-slate-400 truncate">
+                        {activeUser.ownedTeam?.name ||
+                          (activeUser.driver
+                            ? `Piloto #${activeUser.driver.number} (${activeUser.driver.code})`
+                            : activeUser.email)}
+                      </div>
                     </div>
                   </div>
                   <div className="flex shrink-0 items-center gap-1.5">
@@ -463,6 +527,27 @@ export function Navbar({
                   <span>Admin</span>
                 </Link>
               )}
+            </div>
+
+            <div className="mt-3 pt-3 border-t border-motorsport-border/60">
+              <button
+                type="button"
+                onClick={() => {
+                  setMobileMenuOpen(false);
+                  window.dispatchEvent(
+                    new CustomEvent("dpm-open-pwa-install")
+                  );
+                }}
+                className="flex items-center justify-between w-full rounded-xl border border-motorsport-red/40 bg-motorsport-red/10 px-3 py-2.5 text-xs font-bold text-red-300 hover:bg-motorsport-red/20 transition"
+              >
+                <div className="flex items-center gap-2">
+                  <Download className="h-4 w-4 text-motorsport-red" />
+                  <span>Instalar Diplomacia Motorsport</span>
+                </div>
+                <span className="rounded bg-motorsport-red px-1.5 py-0.5 text-[9px] font-mono font-bold text-white uppercase">
+                  App PWA
+                </span>
+              </button>
             </div>
           </div>
         )}
@@ -577,7 +662,7 @@ export function Navbar({
             <p className="mb-4 text-xs text-slate-400">
               {authMode === "register"
                 ? "Ao criar sua conta no Diplomacia Motorsport, você poderá solicitar a criação de uma escuderia, inscrever-se como piloto titular ou ambos."
-                : "Acesse sua conta existente informando seu login e senha cadastrados."}
+                : "Acesse sua conta existente informando seu login ou apelido/nickname e senha cadastrados."}
             </p>
             {error && (
               <div className="mb-3 rounded-lg border border-red-500/40 bg-red-500/10 p-2.5 text-xs text-red-300">
@@ -588,7 +673,7 @@ export function Navbar({
               {authMode === "register" && (
                 <div>
                   <label className="mb-1 block text-xs font-semibold uppercase text-slate-300">
-                    Nome do Jogador
+                    Nome do Jogador / Apelido
                   </label>
                   <input
                     type="text"
@@ -602,14 +687,20 @@ export function Navbar({
               )}
               <div>
                 <label className="mb-1 block text-xs font-semibold uppercase text-slate-300">
-                  {authMode === "register" ? "Criar Login" : "Login"}
+                  {authMode === "register"
+                    ? "Criar Login (ou use seu apelido)"
+                    : "Login ou Apelido / Nickname"}
                 </label>
                 <input
                   type="text"
                   required
                   value={newLogin}
                   onChange={(e) => setNewLogin(e.target.value)}
-                  placeholder="Ex: enzo_f1"
+                  placeholder={
+                    authMode === "register"
+                      ? "Ex: enzo_f1"
+                      : "Seu login ou apelido"
+                  }
                   className="w-full rounded-lg border border-motorsport-border bg-[#08090E] px-3 py-2 text-sm text-white focus:border-motorsport-red focus:outline-none"
                 />
               </div>

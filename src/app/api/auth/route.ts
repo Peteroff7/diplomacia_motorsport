@@ -27,6 +27,7 @@ export async function GET() {
           name: activeUser.name,
           email: activeUser.email,
           role: activeUser.role,
+          avatarUrl: activeUser.avatarUrl,
           ownedTeam: activeUser.ownedTeam,
           driver: activeUser.driver,
         }
@@ -301,19 +302,69 @@ export async function POST(req: NextRequest) {
       const password = String(body.password || "");
       if (!loginRaw || !password) {
         return NextResponse.json(
-          { error: "Informe seu login e senha." },
+          { error: "Informe seu login (ou apelido) e senha." },
           { status: 400 }
         );
       }
 
-      const normalizedLogin = String(loginRaw).toLowerCase().trim();
-      const user = await prisma.user.findUnique({
+      const rawTrimmed = String(loginRaw).trim();
+      const normalizedLogin = rawTrimmed.toLowerCase();
+
+      // 1. Tenta buscar pelo login/email cadastrado
+      let user = await prisma.user.findUnique({
         where: { email: normalizedLogin },
       });
 
+      // 2. Se não encontrou, tenta buscar pelo Apelido / Nome do jogador (Nickname)
+      if (!user) {
+        user = await prisma.user.findFirst({
+          where: { name: rawTrimmed },
+        });
+
+        if (!user) {
+          const allUsers = await prisma.user.findMany({
+            select: {
+              id: true,
+              name: true,
+              email: true,
+              passwordHash: true,
+              role: true,
+              avatarUrl: true,
+              createdAt: true,
+              updatedAt: true,
+            },
+          });
+          const match = allUsers.find(
+            (u) => u.name.trim().toLowerCase() === normalizedLogin
+          );
+          if (match) {
+            user = match;
+          }
+        }
+      }
+
+      // 3. Se ainda não encontrou, tenta buscar pelo Piloto vinculado (nome ou código de 3 letras)
+      if (!user) {
+        const matchedDriver = await prisma.driver.findFirst({
+          where: {
+            OR: [
+              { name: rawTrimmed },
+              { code: rawTrimmed.toUpperCase() },
+            ],
+          },
+          select: { userId: true },
+        });
+
+        if (matchedDriver?.userId) {
+          user = await prisma.user.findUnique({
+            where: { id: matchedDriver.userId },
+          });
+        }
+      }
+
       if (!user || user.role === "ADMIN") {
         return NextResponse.json(
-          { error: "Login não encontrado." },
+          { error: "Login ou apelido não encontrado." },
           { status: 401 }
         );
       }
@@ -398,6 +449,46 @@ export async function POST(req: NextRequest) {
         maxAge: 60 * 60 * 24 * 30,
       });
       return res;
+    }
+
+    if (action === "UPDATE_AVATAR") {
+      const activeUser = await getActiveUser();
+      if (!activeUser) {
+        return NextResponse.json(
+          { error: "Você precisa estar conectado para alterar seu avatar." },
+          { status: 401 }
+        );
+      }
+
+      const { avatarUrl } = body;
+      const cleanAvatar = avatarUrl ? String(avatarUrl).trim() : null;
+
+      // Limita a 200KB para garantir que o banco e a rede fiquem ultraleves
+      if (cleanAvatar && cleanAvatar.length > 200_000) {
+        return NextResponse.json(
+          { error: "A foto é muito pesada. O tamanho máximo permitido é 150KB." },
+          { status: 400 }
+        );
+      }
+
+      const updated = await prisma.user.update({
+        where: { id: activeUser.id },
+        data: { avatarUrl: cleanAvatar },
+        select: { id: true, name: true, avatarUrl: true },
+      });
+
+      if (activeUser.driver?.id) {
+        await prisma.driver.update({
+          where: { id: activeUser.driver.id },
+          data: { avatarUrl: cleanAvatar },
+        });
+      }
+
+      return NextResponse.json({
+        success: true,
+        message: cleanAvatar ? "Foto de perfil atualizada!" : "Foto de perfil removida.",
+        avatarUrl: updated.avatarUrl,
+      });
     }
 
     return NextResponse.json({ error: "Ação inválida." }, { status: 400 });

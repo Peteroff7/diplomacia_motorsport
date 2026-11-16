@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { TEAM_PUBLIC_SELECT } from "@/lib/prisma-selects";
 import { getNavbarUser } from "@/lib/session";
 import { getCachedActiveSeason } from "@/lib/server-cache";
+import { calculateDriverAchievements } from "@/lib/achievements";
 import { CareerClient } from "@/components/CareerClient";
 import { DynamicSection } from "@/components/DynamicSection";
 import { Users, Lock } from "lucide-react";
@@ -102,15 +103,55 @@ export default async function CareerPage() {
       })
     : null;
 
-  const practiceSessions = nextScheduledRace
-    ? await prisma.driverPracticeSession.findMany({
-        where: {
-          driverId: driver.id,
-          raceId: nextScheduledRace.id,
+  const [practiceSessions, raceResults, completedPracticeCount] =
+    await Promise.all([
+      nextScheduledRace
+        ? prisma.driverPracticeSession.findMany({
+            where: {
+              driverId: driver.id,
+              raceId: nextScheduledRace.id,
+            },
+            orderBy: { requestedAt: "asc" },
+          })
+        : Promise.resolve([]),
+      prisma.raceResult.findMany({
+        where: { driverId: driver.id },
+        select: {
+          id: true,
+          finishPosition: true,
+          gridPosition: true,
+          isFastestLap: true,
+          status: true,
+          pointsEarned: true,
+          race: {
+            select: {
+              name: true,
+              weather: true,
+              scheduledAt: true,
+            },
+          },
         },
-        orderBy: { requestedAt: "asc" },
-      })
-    : [];
+        orderBy: { createdAt: "asc" },
+      }),
+      prisma.driverPracticeSession.count({
+        where: { driverId: driver.id, status: "COMPLETED" },
+      }),
+    ]);
+
+  const achievements = calculateDriverAchievements({
+    driver: {
+      id: driver.id,
+      level: driver.level,
+      careerWins: driver.careerWins,
+      careerPodiums: driver.careerPodiums,
+      careerPoles: driver.careerPoles,
+      careerFastestLaps: driver.careerFastestLaps,
+      careerPoints: driver.careerPoints,
+      careerRaces: driver.careerRaces,
+    },
+    raceResults,
+    completedPracticeCount,
+  });
 
   return (
     <DynamicSection
@@ -126,6 +167,7 @@ export default async function CareerPage() {
           code: driver.code,
           number: driver.number,
           nationality: driver.nationality,
+          avatarUrl: driver.avatarUrl || activeUser.avatarUrl || null,
           level: driver.level,
           xp: driver.xp,
           availablePoints: driver.availablePoints,
@@ -201,6 +243,7 @@ export default async function CareerPage() {
           pointsAwarded: log.pointsAwarded,
           createdAt: log.createdAt.toISOString(),
         }))}
+        achievements={achievements}
       />
     </DynamicSection>
   );

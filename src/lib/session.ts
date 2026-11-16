@@ -31,6 +31,7 @@ export const NAVBAR_USER_SELECT = {
   name: true,
   email: true,
   role: true,
+  avatarUrl: true,
   ownedTeam: {
     select: {
       id: true,
@@ -55,6 +56,7 @@ export const ACTIVE_USER_SELECT = {
   name: true,
   email: true,
   role: true,
+  avatarUrl: true,
   passwordHash: true,
   ownedTeam: {
     select: TEAM_PUBLIC_SELECT,

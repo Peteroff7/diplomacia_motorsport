@@ -7,6 +7,7 @@ import { formatTotalRaceTime } from "@/engine/simulator";
 import { F1CarVisualizer } from "@/components/F1CarVisualizer";
 import { TeamCarCustomizerModal } from "@/components/TeamCarCustomizerModal";
 import { RequestJoinTeamButton } from "@/components/RequestJoinTeamButton";
+import { TeammateBattleCard } from "@/components/TeammateBattleCard";
 import { getNotificationsStore } from "@/lib/notifications";
 import {
   getTeamFontColorHex,
@@ -103,6 +104,80 @@ export default async function TeamDetailPage({
       (activeUser.id === team.ownerId ||
         team.drivers.some((d) => d.userId === activeUser.id))
   );
+
+  const titularDrivers = team.drivers.filter((d) => d.isTitular);
+  const battleDrivers =
+    titularDrivers.length >= 2
+      ? titularDrivers.slice(0, 2)
+      : team.drivers.length >= 2
+      ? team.drivers.slice(0, 2)
+      : null;
+
+  let battleStats = null;
+  if (battleDrivers && battleDrivers.length === 2) {
+    const [dA, dB] = battleDrivers;
+    const battleResults = await prisma.raceResult.findMany({
+      where: {
+        driverId: { in: [dA.id, dB.id] },
+      },
+      select: {
+        raceId: true,
+        driverId: true,
+        gridPosition: true,
+        finishPosition: true,
+        status: true,
+        isFastestLap: true,
+        pointsEarned: true,
+      },
+    });
+
+    const resultsByRace = new Map<
+      string,
+      { resA?: (typeof battleResults)[0]; resB?: (typeof battleResults)[0] }
+    >();
+    for (const r of battleResults) {
+      const entry = resultsByRace.get(r.raceId) || {};
+      if (r.driverId === dA.id) entry.resA = r;
+      if (r.driverId === dB.id) entry.resB = r;
+      resultsByRace.set(r.raceId, entry);
+    }
+
+    let qualifyA = 0;
+    let qualifyB = 0;
+    let raceA = 0;
+    let raceB = 0;
+    let racesTogether = 0;
+
+    resultsByRace.forEach((pair) => {
+      if (pair.resA && pair.resB) {
+        racesTogether++;
+        if (pair.resA.gridPosition < pair.resB.gridPosition) qualifyA++;
+        else if (pair.resB.gridPosition < pair.resA.gridPosition) qualifyB++;
+
+        const aFinished = pair.resA.status === "FINISHED";
+        const bFinished = pair.resB.status === "FINISHED";
+        if (aFinished && !bFinished) raceA++;
+        else if (!aFinished && bFinished) raceB++;
+        else {
+          if (pair.resA.finishPosition < pair.resB.finishPosition) raceA++;
+          else if (pair.resB.finishPosition < pair.resA.finishPosition) raceB++;
+        }
+      }
+    });
+
+    battleStats = {
+      racesTogether,
+      qualifyH2H: { driverA: qualifyA, driverB: qualifyB },
+      raceH2H: { driverA: raceA, driverB: raceB },
+      points: { driverA: dA.careerPoints, driverB: dB.careerPoints },
+      podiums: { driverA: dA.careerPodiums, driverB: dB.careerPodiums },
+      wins: { driverA: dA.careerWins, driverB: dB.careerWins },
+      fastestLaps: {
+        driverA: dA.careerFastestLaps,
+        driverB: dB.careerFastestLaps,
+      },
+    };
+  }
 
   return (
     <div className="space-y-8">
@@ -460,6 +535,31 @@ export default async function TeamDetailPage({
           )}
         </div>
       </div>
+
+      {/* Teammate Battle (Duelo Interno da Garagem) */}
+      {battleDrivers && battleStats && (
+        <TeammateBattleCard
+          driverA={{
+            id: battleDrivers[0].id,
+            name: battleDrivers[0].name,
+            code: battleDrivers[0].code,
+            number: battleDrivers[0].number,
+            avatarUrl: battleDrivers[0].avatarUrl,
+            overall: battleDrivers[0].attributes?.overall ?? 60,
+          }}
+          driverB={{
+            id: battleDrivers[1].id,
+            name: battleDrivers[1].name,
+            code: battleDrivers[1].code,
+            number: battleDrivers[1].number,
+            avatarUrl: battleDrivers[1].avatarUrl,
+            overall: battleDrivers[1].attributes?.overall ?? 60,
+          }}
+          teamColor={team.primaryColor}
+          teamName={team.name}
+          stats={battleStats}
+        />
+      )}
 
       {/* Histórico de Resultados da Escuderia */}
       <section className="rounded-2xl border border-motorsport-border bg-motorsport-surface p-6">

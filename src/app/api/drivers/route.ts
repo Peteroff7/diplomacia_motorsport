@@ -146,10 +146,12 @@ export async function POST(req: NextRequest) {
             email: true,
             role: true,
             passwordHash: true,
+            avatarUrl: true,
           },
         });
         user = {
           ...createdUser,
+          avatarUrl: createdUser.avatarUrl ?? null,
           ownedTeam: null,
           driver: null,
         };

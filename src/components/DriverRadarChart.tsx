@@ -37,7 +37,7 @@ export function DriverRadarChart({
           { label: "Controle", value: control },
           { label: "Consistência", value: consistency },
           {
-            label: "Combate (Ult/Def)",
+            label: "Combate",
             value: Math.round((overtaking + defense) / 2),
           },
           { label: "Pneus", value: tireManagement },

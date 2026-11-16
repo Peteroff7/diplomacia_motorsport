@@ -5,6 +5,9 @@ import { useRouter } from "next/navigation";
 import {
   DriverRadarChart,
 } from "@/components/DriverRadarChart";
+import { DriverCard } from "@/components/DriverCard";
+import { DriverBadges } from "@/components/DriverBadges";
+import { DriverAchievement } from "@/lib/achievements";
 import {
   NextScheduledRaceDTO,
   PracticeCenterCard,
@@ -31,6 +34,7 @@ interface CareerClientProps {
     code: string;
     number: number;
     nationality: string;
+    avatarUrl?: string | null;
     level: number;
     xp: number;
     availablePoints: number;
@@ -70,6 +74,7 @@ interface CareerClientProps {
     pointsAwarded: number;
     createdAt: string;
   }[];
+  achievements: DriverAchievement[];
 }
 
 export function CareerClient({
@@ -78,6 +83,7 @@ export function CareerClient({
   nextScheduledRace,
   practiceSessions,
   experienceLogs,
+  achievements,
 }: CareerClientProps) {
   const router = useRouter();
   const [loadingKey, setLoadingKey] = useState<string | null>(null);
@@ -191,98 +197,42 @@ export function CareerClient({
 
   return (
     <div className="space-y-8">
-      {/* Cabeçalho da Carreira */}
-      <div className="relative overflow-hidden rounded-2xl border border-motorsport-border bg-motorsport-surface p-6">
-        <div
-          className="absolute inset-x-0 top-0 h-2"
-          style={{ backgroundColor: driver.teamColor }}
-        />
-        <div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-center">
-          <div>
-            <span className="text-xs font-bold uppercase tracking-widest text-emerald-400">
-              Central de Carreira & Progressão de Piloto (Seções 4.2 & 10)
-            </span>
-            <h1 className="font-display text-2xl font-black uppercase text-white">
-              #{driver.number} {driver.name} ({driver.code}) — {driver.teamName}
-            </h1>
-            <div className="mt-1 flex flex-wrap items-center gap-3">
-              <p className="text-xs text-slate-400">
-                Seus atributos são permanentes e acompanham sua carreira mesmo em
-                futuras transferências de escuderia.
-              </p>
-              {driver.teamId && !driver.isOwnerOfTeam && (
-                <button
-                  type="button"
-                  onClick={handleLeaveTeam}
-                  disabled={loadingKey === "LEAVE_TEAM"}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-red-500/40 bg-red-500/10 px-2.5 py-1 text-[11px] font-bold uppercase text-red-300 hover:bg-red-500/20 disabled:opacity-50"
-                  title="Rescindir contrato e se tornar Agente Livre"
-                >
-                  <LogOut className="h-3.5 w-3.5" />
-                  <span>
-                    {loadingKey === "LEAVE_TEAM"
-                      ? "Rescindindo..."
-                      : "Sair da Escuderia"}
-                  </span>
-                </button>
-              )}
-            </div>
-          </div>
-
-          <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:gap-3">
-            <div className="rounded-xl border border-motorsport-border bg-[#08090E] px-3 py-2 sm:px-4 sm:py-2.5 text-center">
-              <div className="text-[10px] uppercase text-slate-400">
-                Nível Atual
-              </div>
-              <div className="font-display text-lg sm:text-xl font-black text-emerald-400">
-                NV {driver.level}
-              </div>
-            </div>
-            <div className="rounded-xl border border-motorsport-border bg-[#08090E] px-3 py-2 sm:px-4 sm:py-2.5 text-center">
-              <div className="text-[10px] uppercase text-slate-400">
-                Pontos Disponíveis
-              </div>
-              <div className="font-display text-lg sm:text-xl font-black text-amber-400">
-                {driver.availablePoints} PTS
-              </div>
-            </div>
-            <div className="rounded-xl border border-motorsport-border bg-[#08090E] px-3 py-2 sm:px-4 sm:py-2.5 text-center">
-              <div className="text-[10px] uppercase text-slate-400">
-                Limite Temporada
-              </div>
-              <div className="font-mono text-sm sm:text-base font-bold text-white">
-                {driver.seasonPointsSpent} / {maxAttrPointsPerDriver}
-              </div>
-            </div>
-            <div className="rounded-xl border border-motorsport-border bg-[#08090E] px-3 py-2 sm:px-4 sm:py-2.5 text-center">
-              <div className="text-[10px] uppercase text-slate-400">
-                Overall
-              </div>
-              <div className="font-display text-lg sm:text-xl font-black text-white">
-                {driver.attributes.overall}
-              </div>
-            </div>
-          </div>
+      {/* Barra de Ações Superiores & Rescisão de Contrato */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <span className="text-xs font-bold uppercase tracking-widest text-emerald-400">
+            Central de Carreira & Progressão de Piloto (Seções 4.2 & 10)
+          </span>
+          <h1 className="font-display text-xl sm:text-2xl font-black uppercase text-white">
+            Card Oficial de Piloto • #{driver.number} {driver.name}
+          </h1>
         </div>
 
-        {/* Barra de XP */}
-        <div className="mt-5 rounded-xl border border-motorsport-border bg-[#08090E] p-3.5">
-          <div className="mb-1.5 flex flex-wrap items-center justify-between gap-1 text-xs">
-            <span className="font-bold uppercase text-slate-300">
-              Experiência no Nível {driver.level} (+2 pts a cada nível)
+        {driver.teamId && !driver.isOwnerOfTeam && (
+          <button
+            type="button"
+            onClick={handleLeaveTeam}
+            disabled={loadingKey === "LEAVE_TEAM"}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-red-500/40 bg-red-500/10 px-3 py-1.5 text-xs font-bold uppercase text-red-300 hover:bg-red-500/20 disabled:opacity-50 transition"
+            title="Rescindir contrato e se tornar Agente Livre"
+          >
+            <LogOut className="h-3.5 w-3.5" />
+            <span>
+              {loadingKey === "LEAVE_TEAM"
+                ? "Rescindindo..."
+                : "Sair da Escuderia"}
             </span>
-            <span className="font-mono font-bold text-emerald-400">
-              {driver.xp} / {nextLevelXp} XP ({xpPct}%)
-            </span>
-          </div>
-          <div className="h-2.5 w-full overflow-hidden rounded-full bg-slate-800">
-            <div
-              className="h-full bg-gradient-to-r from-emerald-500 to-teal-400 transition-all"
-              style={{ width: `${xpPct}%` }}
-            />
-          </div>
-        </div>
+          </button>
+        )}
       </div>
+
+      {/* Card Oficial do Piloto (Driver Card) com Foto, Tier, Pentágono e Stats */}
+      <DriverCard
+        driver={driver}
+        isOwner={true}
+        onAvatarUpdated={() => router.refresh()}
+        showShareButton={true}
+      />
 
       {error && (
         <div className="rounded-xl border border-red-500/40 bg-red-500/10 p-3.5 text-xs text-red-300">
@@ -384,6 +334,12 @@ export function CareerClient({
           </div>
         </div>
       </div>
+
+      {/* Emblemas e Conquistas Dinâmicas de Piloto */}
+      <DriverBadges
+        achievements={achievements}
+        driverName={driver.name}
+      />
 
       {/* Extrato Histórico de Experiência (ExperienceHistory) */}
       <section className="rounded-2xl border border-motorsport-border bg-motorsport-surface p-6">
