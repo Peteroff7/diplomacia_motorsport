@@ -10,6 +10,9 @@ export type NotificationType =
   | "TEAM_JOIN_REJECTED" // Dono rejeitou a entrada do piloto (notifica piloto)
   | "DRIVER_LEFT_TEAM" // Piloto saiu da escuderia (notifica dono)
   | "DRIVER_RELEASED" // Dono liberou piloto da escuderia (notifica piloto)
+  | "PRACTICE_REQUEST" // Piloto solicitando autorização de treino livre (notifica dono)
+  | "PRACTICE_APPROVED" // Dono autorizou treino livre e debitou $10.000 (notifica piloto)
+  | "PRACTICE_REJECTED" // Dono recusou solicitação de treino livre (notifica piloto)
   | "RACE_EVENT" // Notificação geral de treinos / corridas / classificação
   | "SYSTEM"; // Mensagem do sistema / FIA
 
@@ -31,6 +34,21 @@ export interface NotificationItem {
     teamId: string;
     teamName: string;
     teamColor: string;
+    driverId: string;
+    driverName: string;
+    driverNumber: number;
+    ownerUserId: string;
+    driverUserId: string;
+  };
+  practiceData?: {
+    sessionId: string;
+    raceId: string;
+    raceName: string;
+    sessionNumber: number;
+    cost: number;
+    focusArea: string;
+    teamId: string;
+    teamName: string;
     driverId: string;
     driverName: string;
     driverNumber: number;

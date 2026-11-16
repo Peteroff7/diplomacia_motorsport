@@ -326,6 +326,9 @@ export function NotificationBell({
               notifications.map((n) => {
                 const isInvite = n.type === "TEAM_INVITE";
                 const isJoinRequest = n.type === "TEAM_JOIN_REQUEST";
+                const isPracticeRequest = n.type === "PRACTICE_REQUEST";
+                const isPracticeApproved = n.type === "PRACTICE_APPROVED";
+                const isPracticeRejected = n.type === "PRACTICE_REJECTED";
                 const isPendingAction =
                   n.actionable && n.actionStatus === "PENDING";
 
@@ -340,13 +343,13 @@ export function NotificationBell({
                   >
                     <div className="flex items-start justify-between gap-2">
                       <div className="flex items-center gap-2 font-display text-[11px] font-black uppercase text-white">
-                        {n.type === "RACE_EVENT" ? (
+                        {n.type === "RACE_EVENT" || isPracticeRequest ? (
                           <Flag className="h-3.5 w-3.5 text-amber-400 shrink-0" />
                         ) : isInvite || isJoinRequest ? (
                           <Users className="h-3.5 w-3.5 text-motorsport-red shrink-0" />
-                        ) : n.type.includes("ACCEPTED") ? (
+                        ) : n.type.includes("ACCEPTED") || isPracticeApproved ? (
                           <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400 shrink-0" />
-                        ) : n.type.includes("REJECTED") ? (
+                        ) : n.type.includes("REJECTED") || isPracticeRejected ? (
                           <XCircle className="h-3.5 w-3.5 text-red-400 shrink-0" />
                         ) : (
                           <Info className="h-3.5 w-3.5 text-blue-400 shrink-0" />

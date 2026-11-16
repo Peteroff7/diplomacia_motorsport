@@ -78,6 +78,40 @@ export default async function CareerPage() {
     return null;
   }
 
+  const nextScheduledRace = activeSeason
+    ? await prisma.race.findFirst({
+        where: { seasonId: activeSeason.id, status: "SCHEDULED" },
+        select: {
+          id: true,
+          name: true,
+          roundNumber: true,
+          weather: true,
+          scheduledAt: true,
+          status: true,
+          circuit: {
+            select: {
+              id: true,
+              name: true,
+              country: true,
+              lengthKm: true,
+              laps: true,
+            },
+          },
+        },
+        orderBy: { roundNumber: "asc" },
+      })
+    : null;
+
+  const practiceSessions = nextScheduledRace
+    ? await prisma.driverPracticeSession.findMany({
+        where: {
+          driverId: driver.id,
+          raceId: nextScheduledRace.id,
+        },
+        orderBy: { requestedAt: "asc" },
+      })
+    : [];
+
   return (
     <DynamicSection
       section="career"
@@ -96,9 +130,12 @@ export default async function CareerPage() {
           xp: driver.xp,
           availablePoints: driver.availablePoints,
           seasonPointsSpent: driver.seasonPointsSpent,
+          isTitular: driver.isTitular,
           teamId: driver.teamId,
           teamName: driver.team?.name || "Agente Livre",
           teamColor: driver.team?.primaryColor || "#E10600",
+          teamStatus: driver.team?.status || null,
+          teamBudget: driver.team?.budget ?? 0,
           isOwnerOfTeam: Boolean(
             driver.team && driver.team.ownerId === activeUser.id
           ),
@@ -119,6 +156,42 @@ export default async function CareerPage() {
           },
         }}
         maxAttrPointsPerDriver={activeSeason?.maxAttrPointsPerDriver ?? 15}
+        nextScheduledRace={
+          nextScheduledRace
+            ? {
+                id: nextScheduledRace.id,
+                name: nextScheduledRace.name,
+                roundNumber: nextScheduledRace.roundNumber,
+                weather: nextScheduledRace.weather,
+                scheduledAt: nextScheduledRace.scheduledAt.toISOString(),
+                circuitName: nextScheduledRace.circuit.name,
+                circuitCountry: nextScheduledRace.circuit.country,
+                circuitLengthKm: nextScheduledRace.circuit.lengthKm,
+                circuitLaps: nextScheduledRace.circuit.laps,
+              }
+            : null
+        }
+        practiceSessions={practiceSessions.map((ps) => ({
+          id: ps.id,
+          sessionNumber: ps.sessionNumber,
+          focusArea: ps.focusArea,
+          status: ps.status,
+          cost: ps.cost,
+          bestLapTimeMs: ps.bestLapTimeMs,
+          consistencyScore: ps.consistencyScore,
+          performanceRating: ps.performanceRating,
+          lapsCompleted: ps.lapsCompleted,
+          telemetryJson: ps.telemetryJson,
+          xpEarned: ps.xpEarned,
+          levelBefore: ps.levelBefore,
+          levelAfter: ps.levelAfter,
+          pointsAwarded: ps.pointsAwarded,
+          levelUpOccurred: ps.levelUpOccurred,
+          rejectionReason: ps.rejectionReason,
+          requestedAt: ps.requestedAt.toISOString(),
+          approvedAt: ps.approvedAt ? ps.approvedAt.toISOString() : null,
+          completedAt: ps.completedAt ? ps.completedAt.toISOString() : null,
+        }))}
         experienceLogs={driver.experienceHistory.map((log) => ({
           id: log.id,
           xpGained: log.xpGained,

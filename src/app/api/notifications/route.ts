@@ -16,6 +16,7 @@ import {
 import { prisma } from "@/lib/prisma";
 import { TEAM_PUBLIC_SELECT } from "@/lib/prisma-selects";
 import { invalidateCacheTags } from "@/lib/server-cache";
+import { respondPracticeSession } from "@/lib/practice-service";
 
 export async function GET(req: NextRequest) {
   const sessionUserId = getSessionUserId(req);
@@ -379,7 +380,30 @@ export async function POST(req: NextRequest) {
       const store = await getNotificationsStore({ fresh: true });
       const targetNotif = store.find((n) => n.id === notificationId);
 
-      if (!targetNotif || !targetNotif.invitationData) {
+      if (!targetNotif) {
+        return NextResponse.json(
+          { error: "Notificação ou solicitação não encontrada." },
+          { status: 404 }
+        );
+      }
+
+      if (
+        targetNotif.type === "PRACTICE_REQUEST" &&
+        targetNotif.practiceData
+      ) {
+        const result = await respondPracticeSession({
+          actorUserId: user?.id ?? getSessionUserId(req),
+          isAdmin,
+          sessionId: targetNotif.practiceData.sessionId,
+          decision: responseAction === "ACCEPT" ? "APPROVE" : "REJECT",
+        });
+        return NextResponse.json({
+          success: true,
+          message: result.message,
+        });
+      }
+
+      if (!targetNotif.invitationData) {
         return NextResponse.json(
           { error: "Notificação ou convite não encontrado." },
           { status: 404 }

@@ -2,7 +2,14 @@
 
 import React, { useState } from "react";
 import { useRouter } from "next/navigation";
-import { DriverRadarChart } from "@/components/DriverRadarChart";
+import {
+  DriverRadarChart,
+} from "@/components/DriverRadarChart";
+import {
+  NextScheduledRaceDTO,
+  PracticeCenterCard,
+  PracticeSessionDTO,
+} from "@/components/PracticeCenterCard";
 import {
   getDriverAttributePointCost,
   getXpForNextLevel,
@@ -28,9 +35,12 @@ interface CareerClientProps {
     xp: number;
     availablePoints: number;
     seasonPointsSpent: number;
+    isTitular: boolean;
     teamId?: string | null;
     teamName: string;
     teamColor: string;
+    teamStatus?: string | null;
+    teamBudget: number;
     isOwnerOfTeam?: boolean;
     careerWins: number;
     careerPodiums: number;
@@ -49,6 +59,8 @@ interface CareerClientProps {
     };
   };
   maxAttrPointsPerDriver: number;
+  nextScheduledRace: NextScheduledRaceDTO | null;
+  practiceSessions: PracticeSessionDTO[];
   experienceLogs: {
     id: string;
     xpGained: number;
@@ -63,6 +75,8 @@ interface CareerClientProps {
 export function CareerClient({
   driver,
   maxAttrPointsPerDriver,
+  nextScheduledRace,
+  practiceSessions,
   experienceLogs,
 }: CareerClientProps) {
   const router = useRouter();
@@ -281,6 +295,22 @@ export function CareerClient({
           <span>{success}</span>
         </div>
       )}
+
+      {/* Centro de Treinos Livres */}
+      <PracticeCenterCard
+        driver={{
+          id: driver.id,
+          name: driver.name,
+          isTitular: driver.isTitular,
+          teamId: driver.teamId,
+          teamName: driver.teamName,
+          teamStatus: driver.teamStatus,
+          teamBudget: driver.teamBudget,
+          isOwnerOfTeam: driver.isOwnerOfTeam,
+        }}
+        nextScheduledRace={nextScheduledRace}
+        practiceSessions={practiceSessions}
+      />
 
       {/* Radar Pentágono/Hexágono + Distribuição de Atributos */}
       <div className="grid gap-6 lg:grid-cols-12">

@@ -158,10 +158,25 @@ export default async function GaragePage() {
   });
 
   // Filtra pilotos livres que pertencem a outros jogadores caso o proprietário já ocupe uma vaga
-  const freeDrivers = await prisma.driver.findMany({
-    where: { teamId: null },
-    include: { attributes: true },
-  });
+  const [freeDrivers, practiceSessions] = await Promise.all([
+    prisma.driver.findMany({
+      where: { teamId: null },
+      include: { attributes: true },
+    }),
+    prisma.driverPracticeSession.findMany({
+      where: { teamId: targetTeamId },
+      include: {
+        driver: {
+          select: { id: true, name: true, code: true, number: true },
+        },
+        race: {
+          select: { id: true, name: true, roundNumber: true, status: true },
+        },
+      },
+      orderBy: { requestedAt: "desc" },
+      take: 10,
+    }),
+  ]);
 
   if (!team) {
     return null;
@@ -249,6 +264,21 @@ export default async function GaragePage() {
           cost: dev.cost,
           notes: dev.notes,
           createdAt: dev.createdAt.toISOString(),
+        }))}
+        practiceSessions={practiceSessions.map((ps) => ({
+          id: ps.id,
+          sessionNumber: ps.sessionNumber,
+          focusArea: ps.focusArea,
+          status: ps.status,
+          cost: ps.cost,
+          bestLapTimeMs: ps.bestLapTimeMs,
+          performanceRating: ps.performanceRating,
+          xpEarned: ps.xpEarned,
+          levelUpOccurred: ps.levelUpOccurred,
+          levelAfter: ps.levelAfter,
+          requestedAt: ps.requestedAt.toISOString(),
+          driver: ps.driver,
+          race: ps.race,
         }))}
       />
     </DynamicSection>

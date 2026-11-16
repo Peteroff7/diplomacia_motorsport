@@ -46,6 +46,7 @@ model Team {
   standings                  ChampionshipStanding[]
   raceResults                RaceResult[]
   strategies                 RaceStrategy[]
+  practiceSessions           DriverPracticeSession[]
   mechanicsLevel             Int                    @default(1)
   teamLevel                  Int                    @default(1)
   boxInvestments             BoxInvestment[]
@@ -78,6 +79,7 @@ model Driver {
   experienceHistory   ExperienceHistory[]
   standings           ChampionshipStanding[]
   strategies          RaceStrategy[]
+  practiceSessions    DriverPracticeSession[]
   careerWins          Int                    @default(0)
   careerPodiums       Int                    @default(0)
   careerPoles         Int                    @default(0)
@@ -227,6 +229,7 @@ model Race {
   events             RaceEvent[]
   experienceLogs     ExperienceHistory[]
   strategies         RaceStrategy[]
+  practiceSessions   DriverPracticeSession[]
   createdAt          DateTime            @default(now())
   updatedAt          DateTime            @default(now()) @updatedAt
 
@@ -360,4 +363,36 @@ model AuditLog {
 
   @@index([createdAt])
   @@index([adminId])
+}
+
+model DriverPracticeSession {
+  id                String    @id @default(cuid())
+  raceId            String
+  race              Race      @relation(fields: [raceId], references: [id], onDelete: Cascade)
+  driverId          String
+  driver            Driver    @relation(fields: [driverId], references: [id], onDelete: Cascade)
+  teamId            String
+  team              Team      @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  sessionNumber     Int       @default(1) // 1 ou 2
+  focusArea         String    @default("BALANCED") // BALANCED | QUALY_PACE | RACE_PACE | TIRE_TEST
+  status            String    @default("PENDING") // PENDING | APPROVED | REJECTED | COMPLETED
+  cost              Int       @default(10000)
+  bestLapTimeMs     Int?
+  consistencyScore  Int?
+  performanceRating Int?
+  lapsCompleted     Int       @default(0)
+  telemetryJson     String?
+  xpEarned          Int       @default(0)
+  levelBefore       Int?
+  levelAfter        Int?
+  pointsAwarded     Int       @default(0)
+  levelUpOccurred   Boolean   @default(false)
+  rejectionReason   String?
+  requestedAt       DateTime  @default(now())
+  approvedAt        DateTime?
+  completedAt       DateTime?
+
+  @@index([raceId, driverId])
+  @@index([teamId, status])
+  @@index([driverId, completedAt])
 }

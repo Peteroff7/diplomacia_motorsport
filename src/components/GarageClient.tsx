@@ -15,6 +15,10 @@ import {
 } from "@/engine/team-progression";
 import { F1CarVisualizer } from "@/components/F1CarVisualizer";
 import { TeamCarCustomizerModal } from "@/components/TeamCarCustomizerModal";
+import {
+  GaragePracticeCard,
+  GaragePracticeSessionDTO,
+} from "@/components/GaragePracticeCard";
 import { parseCarVisualConfig } from "@/lib/car-visuals";
 import {
   Wrench,
@@ -97,6 +101,7 @@ interface GarageClientProps {
     notes: string | null;
     createdAt: string;
   }[];
+  practiceSessions?: GaragePracticeSessionDTO[];
 }
 
 export function GarageClient({
@@ -111,6 +116,7 @@ export function GarageClient({
   teamDrivers,
   freeDrivers,
   developments,
+  practiceSessions = [],
 }: GarageClientProps) {
   const router = useRouter();
 
@@ -457,6 +463,17 @@ export function GarageClient({
           <span>{successMsg}</span>
         </div>
       )}
+
+      <GaragePracticeCard
+        sessions={practiceSessions}
+        localBudget={localBudget}
+        canApprove={canInvest}
+        onApprovedBudget={(newBudget, msg) => {
+          setLocalBudget(newBudget);
+          setSuccessMsg(msg);
+        }}
+        onError={(errMsg) => setError(errMsg)}
+      />
 
       {/* ========================================================================= */}
       {/* ABA 1: GARAGEM & DESENVOLVIMENTO DO MONOPOSTO                             */}
