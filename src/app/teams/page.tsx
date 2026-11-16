@@ -1,6 +1,7 @@
 import React from "react";
 import Link from "next/link";
 import { prisma } from "@/lib/prisma";
+import { TEAM_PUBLIC_SELECT } from "@/lib/prisma-selects";
 import { getActiveUser, isAdminAuthenticated } from "@/lib/session";
 import { CreateTeamModal } from "@/components/CreateTeamModal";
 import { DynamicSection } from "@/components/DynamicSection";
@@ -34,7 +35,7 @@ export default async function TeamsPage() {
   const [activeUser, activeSeason, sponsors, notificationsStore] = await Promise.all([
     getActiveUser(),
     getCachedActiveSeason(),
-    getSponsors(),
+    getSponsors({ slot: "TEAMS_GARAGE" }),
     getNotificationsStore(),
   ]);
 
@@ -58,7 +59,8 @@ export default async function TeamsPage() {
     ["teams", "drivers", "standings"],
     async () =>
       prisma.team.findMany({
-        include: {
+        select: {
+          ...TEAM_PUBLIC_SELECT,
           owner: true,
           drivers: {
             include: { attributes: true },

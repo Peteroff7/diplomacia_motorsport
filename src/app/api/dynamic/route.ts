@@ -1,5 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import {
+  RACE_EVENT_PUBLIC_SELECT,
+  TEAM_PUBLIC_SELECT,
+} from "@/lib/prisma-selects";
 import { getActiveUser } from "@/lib/session";
 import { getCachedActiveSeason, getOrSetCache } from "@/lib/server-cache";
 
@@ -28,7 +32,12 @@ export async function GET(req: NextRequest) {
                 ? { seasonId: activeSeason.id, type: "DRIVER" }
                 : { type: "DRIVER" },
               include: {
-                driver: { include: { team: true, attributes: true } },
+                driver: {
+                  include: {
+                    team: { select: TEAM_PUBLIC_SELECT },
+                    attributes: true,
+                  },
+                },
               },
               orderBy: { position: "asc" },
             }),
@@ -37,7 +46,13 @@ export async function GET(req: NextRequest) {
                 ? { seasonId: activeSeason.id, type: "CONSTRUCTOR" }
                 : { type: "CONSTRUCTOR" },
               include: {
-                team: { include: { cars: true, drivers: true } },
+                team: {
+                  select: {
+                    ...TEAM_PUBLIC_SELECT,
+                    cars: true,
+                    drivers: true,
+                  },
+                },
               },
               orderBy: { position: "asc" },
             }),
@@ -79,7 +94,7 @@ export async function GET(req: NextRequest) {
               circuit: true,
               results: {
                 where: { finishPosition: { lte: 3 }, status: "FINISHED" },
-                include: { driver: true, team: true },
+                include: { driver: true, team: { select: TEAM_PUBLIC_SELECT } },
                 orderBy: { finishPosition: "asc" },
               },
             },
@@ -119,10 +134,14 @@ export async function GET(req: NextRequest) {
                   updatedAt: true,
                   circuit: true,
                   results: {
-                    include: { driver: true, team: true },
+                    include: {
+                      driver: true,
+                      team: { select: TEAM_PUBLIC_SELECT },
+                    },
                     orderBy: { finishPosition: "asc" },
                   },
                   events: {
+                    select: RACE_EVENT_PUBLIC_SELECT,
                     orderBy: [{ lap: "asc" }, { createdAt: "asc" }],
                   },
                 },
@@ -153,7 +172,10 @@ export async function GET(req: NextRequest) {
                   updatedAt: true,
                   circuit: true,
                   results: {
-                    include: { driver: true, team: true },
+                    include: {
+                      driver: true,
+                      team: { select: TEAM_PUBLIC_SELECT },
+                    },
                     orderBy: { finishPosition: "asc" },
                   },
                 },
@@ -184,7 +206,7 @@ export async function GET(req: NextRequest) {
             where: { id: driverId },
             include: {
               attributes: true,
-              team: true,
+              team: { select: TEAM_PUBLIC_SELECT },
               experienceHistory: {
                 orderBy: { createdAt: "desc" },
                 take: 10,
@@ -254,7 +276,8 @@ export async function GET(req: NextRequest) {
 
       const team = await prisma.team.findUnique({
         where: { id: teamId },
-        include: {
+        select: {
+          ...TEAM_PUBLIC_SELECT,
           cars: {
             where: activeSeason ? { seasonId: activeSeason.id } : undefined,
           },

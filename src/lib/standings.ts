@@ -198,45 +198,84 @@ export async function recalculateSeasonStandings(seasonId: string) {
   ]);
 
   // Atualiza estatísticas históricas permanentes de todos os pilotos (Seção 15)
-  const allResults = await prisma.raceResult.findMany({
-    where: {
-      race: {
-        status: { in: ["COMPLETED", "HOMOLOGATED"] },
-      },
+  // Utiliza agregações SQL diretas (GROUP BY) no PostgreSQL via Prisma em vez de
+  // transferir todos os registros históricos de RaceResult para o Node.js.
+  const completedRaceWhere = {
+    race: {
+      status: { in: ["COMPLETED", "HOMOLOGATED"] },
     },
-    select: {
-      driverId: true,
-      finishPosition: true,
-      gridPosition: true,
-      status: true,
-      isFastestLap: true,
-      pointsEarned: true,
-    },
-  });
+  };
 
-  const resultsByDriver = new Map<string, typeof allResults>();
-  for (const r of allResults) {
-    const list = resultsByDriver.get(r.driverId);
-    if (list) {
-      list.push(r);
-    } else {
-      resultsByDriver.set(r.driverId, [r]);
+  const [totalsByDriver, podiumRowsByDriver, polesByDriver, fastestByDriver] =
+    await Promise.all([
+      prisma.raceResult.groupBy({
+        by: ["driverId"],
+        where: completedRaceWhere,
+        _count: { _all: true },
+        _sum: { pointsEarned: true },
+      }),
+      prisma.raceResult.groupBy({
+        by: ["driverId", "finishPosition"],
+        where: {
+          ...completedRaceWhere,
+          finishPosition: { lte: 3 },
+          status: "FINISHED",
+        },
+        _count: { _all: true },
+      }),
+      prisma.raceResult.groupBy({
+        by: ["driverId"],
+        where: {
+          ...completedRaceWhere,
+          gridPosition: 1,
+        },
+        _count: { _all: true },
+      }),
+      prisma.raceResult.groupBy({
+        by: ["driverId"],
+        where: {
+          ...completedRaceWhere,
+          isFastestLap: true,
+        },
+        _count: { _all: true },
+      }),
+    ]);
+
+  const racesMap = new Map<string, number>();
+  const pointsMap = new Map<string, number>();
+  for (const row of totalsByDriver) {
+    racesMap.set(row.driverId, row._count._all);
+    pointsMap.set(row.driverId, row._sum.pointsEarned ?? 0);
+  }
+
+  const winsMap = new Map<string, number>();
+  const podiumsMap = new Map<string, number>();
+  for (const row of podiumRowsByDriver) {
+    const count = row._count._all;
+    podiumsMap.set(row.driverId, (podiumsMap.get(row.driverId) ?? 0) + count);
+    if (row.finishPosition === 1) {
+      winsMap.set(row.driverId, (winsMap.get(row.driverId) ?? 0) + count);
     }
+  }
+
+  const polesMap = new Map<string, number>();
+  for (const row of polesByDriver) {
+    polesMap.set(row.driverId, row._count._all);
+  }
+
+  const fastestMap = new Map<string, number>();
+  for (const row of fastestByDriver) {
+    fastestMap.set(row.driverId, row._count._all);
   }
 
   const driverUpdates = [];
   for (const d of drivers) {
-    const dResults = resultsByDriver.get(d.id) ?? [];
-    const careerRaces = dResults.length;
-    const careerWins = dResults.filter(
-      (r) => r.finishPosition === 1 && r.status === "FINISHED"
-    ).length;
-    const careerPodiums = dResults.filter(
-      (r) => r.finishPosition <= 3 && r.status === "FINISHED"
-    ).length;
-    const careerPoles = dResults.filter((r) => r.gridPosition === 1).length;
-    const careerFastestLaps = dResults.filter((r) => r.isFastestLap).length;
-    const careerPoints = dResults.reduce((acc, r) => acc + r.pointsEarned, 0);
+    const careerRaces = racesMap.get(d.id) ?? 0;
+    const careerWins = winsMap.get(d.id) ?? 0;
+    const careerPodiums = podiumsMap.get(d.id) ?? 0;
+    const careerPoles = polesMap.get(d.id) ?? 0;
+    const careerFastestLaps = fastestMap.get(d.id) ?? 0;
+    const careerPoints = pointsMap.get(d.id) ?? 0;
 
     // Só envia UPDATE para o banco se algum indicador de carreira realmente mudou
     if (

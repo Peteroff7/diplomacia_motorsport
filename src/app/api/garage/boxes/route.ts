@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { TEAM_PUBLIC_SELECT } from "@/lib/prisma-selects";
 import { getActiveUser } from "@/lib/session";
 import { invalidateCacheTags } from "@/lib/server-cache";
 import {
@@ -41,7 +42,8 @@ export async function GET(req: NextRequest) {
 
     const team = await prisma.team.findUnique({
       where: { id: targetTeamId },
-      include: {
+      select: {
+        ...TEAM_PUBLIC_SELECT,
         boxInvestments: {
           orderBy: { createdAt: "desc" },
           take: 30,

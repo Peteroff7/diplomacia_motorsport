@@ -2,7 +2,11 @@ import React from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
-import { getActiveUser, getStaffUser, isAdminAuthenticated } from "@/lib/session";
+import {
+  RACE_EVENT_PUBLIC_SELECT,
+  TEAM_PUBLIC_SELECT,
+} from "@/lib/prisma-selects";
+import { getActiveUser, getStaffUser } from "@/lib/session";
 import { RaceBroadcastPlayer } from "@/components/RaceBroadcastPlayer";
 import { TireStrategyPlanner } from "@/components/TireStrategyPlanner";
 import { DynamicSection } from "@/components/DynamicSection";
@@ -19,7 +23,7 @@ export default async function RaceDetailPage({
 }: {
   params: { id: string };
 }) {
-  const [race, sponsors, staff, activeUser] = await Promise.all([
+  const [race, sponsors, authData] = await Promise.all([
     prisma.race.findUnique({
       where: { id: params.id },
       include: {
@@ -28,24 +32,29 @@ export default async function RaceDetailPage({
         results: {
           include: {
             driver: true,
-            team: true,
+            team: { select: TEAM_PUBLIC_SELECT },
           },
           orderBy: { finishPosition: "asc" },
         },
         events: {
+          select: RACE_EVENT_PUBLIC_SELECT,
           orderBy: [{ lap: "asc" }, { createdAt: "asc" }],
         },
         strategies: {
           include: {
-            team: true,
+            team: { select: TEAM_PUBLIC_SELECT },
           },
         },
       },
     }),
-    getSponsors(),
-    getStaffUser(),
-    getActiveUser(),
+    getSponsors({ slot: "RACE_BROADCAST" }),
+    getActiveUser().then(async (user) => ({
+      user,
+      staff: await getStaffUser(user),
+    })),
   ]);
+
+  const { user: activeUser, staff } = authData;
 
   if (!race) {
     notFound();
@@ -299,6 +308,7 @@ export default async function RaceDetailPage({
           roundNumber={race.roundNumber}
           status={race.status}
           weather={race.weather}
+          initialUpdatedAt={race.updatedAt.toISOString()}
           qualifying={qualifying}
           lapSnapshots={lapSnapshots}
           results={formattedResults}

@@ -1,7 +1,8 @@
 import React from "react";
 import Link from "next/link";
 import { prisma } from "@/lib/prisma";
-import { getActiveUser } from "@/lib/session";
+import { TEAM_PUBLIC_SELECT } from "@/lib/prisma-selects";
+import { getNavbarUser } from "@/lib/session";
 import { CreateDriverModal } from "@/components/CreateDriverModal";
 import { getOrSetCache } from "@/lib/server-cache";
 import { Users, ArrowRight, UserCheck } from "lucide-react";
@@ -10,11 +11,11 @@ export const dynamic = "force-dynamic";
 
 export default async function DriversPage() {
   const [activeUser, drivers] = await Promise.all([
-    getActiveUser(),
+    getNavbarUser(),
     getOrSetCache("page:drivers", 15_000, ["drivers", "teams"], async () =>
       prisma.driver.findMany({
         include: {
-          team: true,
+          team: { select: TEAM_PUBLIC_SELECT },
           attributes: true,
         },
         orderBy: [{ isTitular: "desc" }, { careerPoints: "desc" }],

@@ -4,7 +4,7 @@ import "./globals.css";
 import { Navbar } from "@/components/Navbar";
 import { PersistentCacheProvider } from "@/components/PersistentCacheProvider";
 import { SponsorBannerDisplay } from "@/components/SponsorBannerDisplay";
-import { getActiveUser, isAdminAuthenticated } from "@/lib/session";
+import { getNavbarUser, isAdminAuthenticated } from "@/lib/session";
 import { getSponsors } from "@/lib/sponsors";
 
 const orbitron = Orbitron({
@@ -37,8 +37,8 @@ export default async function RootLayout({
   children: React.ReactNode;
 }>) {
   const [activeUser, sponsors] = await Promise.all([
-    getActiveUser(),
-    getSponsors(),
+    getNavbarUser(),
+    getSponsors({ slot: "GLOBAL_PARTNERS" }),
   ]);
   const adminAuthed = isAdminAuthenticated();
 

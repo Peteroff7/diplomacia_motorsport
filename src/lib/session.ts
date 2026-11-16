@@ -1,12 +1,84 @@
 import * as React from "react";
 import { cookies } from "next/headers";
+import { Prisma } from "@prisma/client";
 import { prisma } from "./prisma";
+import { TEAM_PUBLIC_SELECT } from "./prisma-selects";
 import { serverEnv } from "@/config/env";
 import { invalidateCacheKey } from "./server-cache";
 
 // Garante uso seguro do React.cache restrito ao ciclo de renderização RSC (React 18 react-server)
 const rscCache: <T extends (...args: never[]) => unknown>(fn: T) => T =
   typeof React.cache === "function" ? React.cache : (fn) => fn;
+
+// Coalescência apenas para promessas em voo na mesma requisição (sem TTL entre requisições
+// e estritamente isolada por userId autenticado, evitando qualquer vazamento entre sessões).
+const inFlightSessionPromises = new Map<string, Promise<unknown>>();
+
+function coalesceInFlight<T>(key: string, fn: () => Promise<T>): Promise<T> {
+  const existing = inFlightSessionPromises.get(key);
+  if (existing) {
+    return existing as Promise<T>;
+  }
+  const promise = fn().finally(() => {
+    inFlightSessionPromises.delete(key);
+  });
+  inFlightSessionPromises.set(key, promise);
+  return promise;
+}
+
+export const NAVBAR_USER_SELECT = {
+  id: true,
+  name: true,
+  email: true,
+  role: true,
+  ownedTeam: {
+    select: {
+      id: true,
+      name: true,
+      shortName: true,
+      primaryColor: true,
+      status: true,
+    },
+  },
+  driver: {
+    select: {
+      id: true,
+      name: true,
+      code: true,
+      number: true,
+    },
+  },
+} satisfies Prisma.UserSelect;
+
+export const ACTIVE_USER_SELECT = {
+  id: true,
+  name: true,
+  email: true,
+  role: true,
+  passwordHash: true,
+  ownedTeam: {
+    select: TEAM_PUBLIC_SELECT,
+  },
+  driver: {
+    select: {
+      id: true,
+      userId: true,
+      name: true,
+      code: true,
+      number: true,
+      nationality: true,
+      level: true,
+      xp: true,
+      availablePoints: true,
+      seasonPointsSpent: true,
+      isTitular: true,
+      teamId: true,
+      team: {
+        select: TEAM_PUBLIC_SELECT,
+      },
+    },
+  },
+} satisfies Prisma.UserSelect;
 
 export const SESSION_COOKIE_NAME = "dm_active_user_id";
 export const ADMIN_SESSION_COOKIE_NAME = "dm_admin_session";
@@ -67,17 +139,33 @@ export function verifyUserSessionToken(token: string | undefined): string | null
   return userId;
 }
 
-export function isAdminAuthenticated(): boolean {
-  const cookieStore = cookies();
-  const token = cookieStore.get(ADMIN_SESSION_COOKIE_NAME)?.value;
-  if (!token) return false;
-  return token === computeAdminToken();
+interface CookieReader {
+  cookies?: {
+    get(name: string): { value?: string } | undefined;
+  };
 }
 
-export function getSessionUserId(): string | null {
-  const cookieStore = cookies();
-  const rawToken = cookieStore.get(SESSION_COOKIE_NAME)?.value;
-  return verifyUserSessionToken(rawToken);
+export function isAdminAuthenticated(req?: CookieReader): boolean {
+  try {
+    const token = req?.cookies
+      ? req.cookies.get(ADMIN_SESSION_COOKIE_NAME)?.value
+      : cookies().get(ADMIN_SESSION_COOKIE_NAME)?.value;
+    if (!token) return false;
+    return token === computeAdminToken();
+  } catch {
+    return false;
+  }
+}
+
+export function getSessionUserId(req?: CookieReader): string | null {
+  try {
+    const rawToken = req?.cookies
+      ? req.cookies.get(SESSION_COOKIE_NAME)?.value
+      : cookies().get(SESSION_COOKIE_NAME)?.value;
+    return verifyUserSessionToken(rawToken);
+  } catch {
+    return null;
+  }
 }
 
 export function invalidateUserSessionCache(userId?: string | null): void {
@@ -88,15 +176,26 @@ export function invalidateUserSessionCache(userId?: string | null): void {
 }
 
 const fetchAdminUserFromDb = rscCache(async () => {
-  let admin = await prisma.user.findUnique({
-    where: { email: serverEnv.adminEmail },
-  });
-  if (!admin) {
-    admin = await prisma.user.findFirst({
-      where: { role: "ADMIN" },
+  return coalesceInFlight("admin:user", async () => {
+    const selectAdmin = {
+      id: true,
+      name: true,
+      email: true,
+      role: true,
+    } satisfies Prisma.UserSelect;
+
+    let admin = await prisma.user.findUnique({
+      where: { email: serverEnv.adminEmail },
+      select: selectAdmin,
     });
-  }
-  return admin;
+    if (!admin) {
+      admin = await prisma.user.findFirst({
+        where: { role: "ADMIN" },
+        select: selectAdmin,
+      });
+    }
+    return admin;
+  });
 });
 
 export async function getAdminUser() {
@@ -104,53 +203,49 @@ export async function getAdminUser() {
   return fetchAdminUserFromDb();
 }
 
-export const getStaffUser = rscCache(async (): Promise<{
-  id: string;
-  name: string;
-  email: string;
-  role: "ADMIN" | "EDITOR";
-} | null> => {
-  const admin = await getAdminUser();
-  if (admin) {
-    return {
-      id: admin.id,
-      name: admin.name,
-      email: admin.email,
-      role: "ADMIN",
-    };
+const fetchNavbarUserById = rscCache(async (activeId: string) => {
+  // Se a consulta completa (activeUser) já estiver em voo para este mesmo ID na mesma requisição,
+  // reaproveita a promessa sem disparar segunda query ao banco.
+  const inflightFull = inFlightSessionPromises.get(`active:${activeId}`) as
+    | Promise<Prisma.UserGetPayload<{ select: typeof NAVBAR_USER_SELECT }> | null>
+    | undefined;
+  if (inflightFull) {
+    return inflightFull;
   }
 
-  const activeUser = await getActiveUser();
-  if (activeUser && activeUser.role === "EDITOR") {
-    return {
-      id: activeUser.id,
-      name: activeUser.name,
-      email: activeUser.email,
-      role: "EDITOR",
-    };
+  return coalesceInFlight(`navbar:${activeId}`, () =>
+    prisma.user.findUnique({
+      where: { id: activeId },
+      select: NAVBAR_USER_SELECT,
+    })
+  );
+});
+
+/**
+ * Consulta enxuta de sessão exclusiva para o Navbar / RootLayout e telas que
+ * precisam apenas da identificação básica do usuário, equipe e piloto.
+ * Não carrega carros, atributos de pilotos, histórico nem imagens Base64.
+ */
+export async function getNavbarUser() {
+  const activeId = getSessionUserId();
+
+  if (activeId) {
+    const user = await fetchNavbarUserById(activeId);
+    if (user && (user.role !== "ADMIN" || isAdminAuthenticated())) {
+      return user;
+    }
   }
 
   return null;
-});
+}
 
 const fetchActiveUserById = rscCache(async (activeId: string) => {
-  return prisma.user.findUnique({
-    where: { id: activeId },
-    include: {
-      ownedTeam: {
-        include: {
-          drivers: { include: { attributes: true } },
-          cars: true,
-        },
-      },
-      driver: {
-        include: {
-          attributes: true,
-          team: true,
-        },
-      },
-    },
-  });
+  return coalesceInFlight(`active:${activeId}`, () =>
+    prisma.user.findUnique({
+      where: { id: activeId },
+      select: ACTIVE_USER_SELECT,
+    })
+  );
 });
 
 export async function getActiveUser() {
@@ -166,3 +261,42 @@ export async function getActiveUser() {
   // Sem fallback automático: o usuário precisa efetuar login com sua senha
   return null;
 }
+
+export const getStaffUser = rscCache(
+  async (
+    preloadedUser?: {
+      id: string;
+      name: string;
+      email: string;
+      role: string;
+    } | null
+  ): Promise<{
+    id: string;
+    name: string;
+    email: string;
+    role: "ADMIN" | "EDITOR";
+  } | null> => {
+    const admin = await getAdminUser();
+    if (admin) {
+      return {
+        id: admin.id,
+        name: admin.name,
+        email: admin.email,
+        role: "ADMIN",
+      };
+    }
+
+    const activeUser =
+      preloadedUser !== undefined ? preloadedUser : await getActiveUser();
+    if (activeUser && activeUser.role === "EDITOR") {
+      return {
+        id: activeUser.id,
+        name: activeUser.name,
+        email: activeUser.email,
+        role: "EDITOR",
+      };
+    }
+
+    return null;
+  }
+);

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { TEAM_PUBLIC_SELECT } from "@/lib/prisma-selects";
 import { getActiveUser, isAdminAuthenticated } from "@/lib/session";
 import { recalculateSeasonStandings } from "@/lib/standings";
 import {
@@ -16,7 +17,8 @@ export async function GET() {
   ]);
 
   const allTeams = await prisma.team.findMany({
-    include: {
+    select: {
+      ...TEAM_PUBLIC_SELECT,
       owner: {
         select: {
           id: true,

@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { TEAM_PUBLIC_SELECT } from "@/lib/prisma-selects";
 import {
+  ACTIVE_USER_SELECT,
   createUserSessionToken,
   getActiveUser,
   SESSION_COOKIE_NAME,
@@ -24,7 +26,7 @@ export async function GET() {
     async () =>
       prisma.driver.findMany({
         include: {
-          team: true,
+          team: { select: TEAM_PUBLIC_SELECT },
           attributes: true,
           experienceHistory: {
             orderBy: { createdAt: "desc" },
@@ -113,20 +115,7 @@ export async function POST(req: NextRequest) {
 
       const existingByLogin = await prisma.user.findUnique({
         where: { email: normalizedLogin },
-        include: {
-          ownedTeam: {
-            include: {
-              drivers: { include: { attributes: true } },
-              cars: true,
-            },
-          },
-          driver: {
-            include: {
-              attributes: true,
-              team: true,
-            },
-          },
-        },
+        select: ACTIVE_USER_SELECT,
       });
 
       if (existingByLogin) {
@@ -151,24 +140,19 @@ export async function POST(req: NextRequest) {
             passwordHash: String(password),
             role: "PLAYER",
           },
-        });
-        user = await prisma.user.findUnique({
-          where: { id: createdUser.id },
-          include: {
-            ownedTeam: {
-              include: {
-                drivers: { include: { attributes: true } },
-                cars: true,
-              },
-            },
-            driver: {
-              include: {
-                attributes: true,
-                team: true,
-              },
-            },
+          select: {
+            id: true,
+            name: true,
+            email: true,
+            role: true,
+            passwordHash: true,
           },
         });
+        user = {
+          ...createdUser,
+          ownedTeam: null,
+          driver: null,
+        };
       }
     }
 

@@ -105,8 +105,8 @@ interface AuditLogRow {
   targetEntity: string;
   summary: string;
   reason: string;
-  previousState: string | null;
-  newState: string | null;
+  previousState?: string | null;
+  newState?: string | null;
   createdAt: string;
 }
 
@@ -308,16 +308,17 @@ export function AdminClient({
         const origH = img.height;
         setUploadedDimensions(`${origW} × ${origH} px`);
 
-        // Otimização inteligente se imagem for muito grande para manter DB leve e rápido
-        const MAX_W = 1920;
-        const MAX_H = 1080;
+        // Otimização inteligente: redimensiona banners horizontais para máx. 1200px mantendo proporção,
+        // sem ampliar imagens menores, preservando transparência em WebP (qualidade ~0.82)
+        const MAX_W = 1200;
+        const MAX_H = 675;
         let targetW = origW;
         let targetH = origH;
 
         if (targetW > MAX_W || targetH > MAX_H) {
           const ratio = Math.min(MAX_W / targetW, MAX_H / targetH);
-          targetW = Math.round(targetW * ratio);
-          targetH = Math.round(targetH * ratio);
+          targetW = Math.max(1, Math.round(targetW * ratio));
+          targetH = Math.max(1, Math.round(targetH * ratio));
         }
 
         const canvas = document.createElement("canvas");
@@ -325,9 +326,15 @@ export function AdminClient({
         canvas.height = targetH;
         const ctx = canvas.getContext("2d");
         if (ctx) {
+          ctx.clearRect(0, 0, targetW, targetH);
           ctx.drawImage(img, 0, 0, targetW, targetH);
-          const mimeType = file.type === "image/png" ? "image/png" : "image/webp";
-          const optimizedData = canvas.toDataURL(mimeType, 0.92);
+          const webpData = canvas.toDataURL("image/webp", 0.82);
+          const optimizedData = webpData.startsWith("data:image/webp")
+            ? webpData
+            : canvas.toDataURL(
+                file.type === "image/png" ? "image/png" : "image/jpeg",
+                0.82
+              );
           setSponsorImageUrl(optimizedData);
         } else {
           setSponsorImageUrl(rawDataUrl);
@@ -416,15 +423,17 @@ export function AdminClient({
         const origH = img.height;
         setTeamSponsorDimensions(`${origW} × ${origH} px`);
 
-        const MAX_W = 1920;
-        const MAX_H = 1080;
+        // Otimização inteligente: redimensiona logos de equipes para máx. 800px mantendo proporção,
+        // sem ampliar imagens menores, preservando transparência em WebP (qualidade ~0.82)
+        const MAX_W = 800;
+        const MAX_H = 600;
         let targetW = origW;
         let targetH = origH;
 
         if (targetW > MAX_W || targetH > MAX_H) {
           const ratio = Math.min(MAX_W / targetW, MAX_H / targetH);
-          targetW = Math.round(targetW * ratio);
-          targetH = Math.round(targetH * ratio);
+          targetW = Math.max(1, Math.round(targetW * ratio));
+          targetH = Math.max(1, Math.round(targetH * ratio));
         }
 
         const canvas = document.createElement("canvas");
@@ -432,9 +441,15 @@ export function AdminClient({
         canvas.height = targetH;
         const ctx = canvas.getContext("2d");
         if (ctx) {
+          ctx.clearRect(0, 0, targetW, targetH);
           ctx.drawImage(img, 0, 0, targetW, targetH);
-          const mimeType = file.type === "image/png" ? "image/png" : "image/webp";
-          const optimizedData = canvas.toDataURL(mimeType, 0.92);
+          const webpData = canvas.toDataURL("image/webp", 0.82);
+          const optimizedData = webpData.startsWith("data:image/webp")
+            ? webpData
+            : canvas.toDataURL(
+                file.type === "image/png" ? "image/png" : "image/jpeg",
+                0.82
+              );
           setTeamSponsorLogoUrl(optimizedData);
         } else {
           setTeamSponsorLogoUrl(rawDataUrl);

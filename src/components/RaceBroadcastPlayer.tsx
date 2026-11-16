@@ -61,6 +61,7 @@ interface RaceBroadcastPlayerProps {
   roundNumber: number;
   status: string;
   weather: string;
+  initialUpdatedAt?: string;
   qualifying: QualifyingEntry[];
   lapSnapshots: LapSnapshot[];
   results: ResultRow[];
@@ -98,6 +99,7 @@ export function RaceBroadcastPlayer({
   raceId,
   raceName,
   status: initialStatus,
+  initialUpdatedAt,
   qualifying: initialQualifying,
   lapSnapshots: initialSnapshots,
   results: initialResults,
@@ -150,7 +152,34 @@ export function RaceBroadcastPlayer({
   const [actionLoading, setActionLoading] = useState(false);
   const [actionError, setActionError] = useState("");
 
-  // Assinatura de atualizações em tempo real (SSE / WebSocket + Reconexão + Deduplicação + Polling)
+  // Sincroniza estados locais quando o SSR revalida (ex: após ação administrativa via router.refresh())
+  useEffect(() => {
+    setLiveStatus(initialStatus);
+    setLiveQualifying(initialQualifying);
+    setLiveSnapshots(initialSnapshots);
+    setLiveResults(initialResults);
+    setLiveEvents(initialEvents);
+    if (initialStatus === "SUSPENDED") {
+      setTrackFlag("RED");
+    } else if (initialStatus === "COMPLETED" || initialStatus === "HOMOLOGATED") {
+      setTrackFlag("CHECKERED");
+    } else if (
+      initialEvents.some((e) => e.type === "DNF" || e.type === "INCIDENT")
+    ) {
+      setTrackFlag("YELLOW");
+    } else {
+      setTrackFlag("GREEN");
+    }
+  }, [
+    initialUpdatedAt,
+    initialStatus,
+    initialQualifying,
+    initialSnapshots,
+    initialResults,
+    initialEvents,
+  ]);
+
+  // Assinatura de atualizações em tempo real (Polling condicional por updatedAt / WebSocket opcional)
   useEffect(() => {
     const client = new RaceRealtimeClient(
       raceId,
@@ -162,7 +191,7 @@ export function RaceBroadcastPlayer({
           setTrackFlag(payload.trackFlag);
           setLiveEvents(mergedEvents);
 
-          if (payload.qualifying && payload.qualifying.length > 0) {
+          if (payload.qualifying) {
             setLiveQualifying(payload.qualifying);
           }
           if (payload.lapSnapshots && payload.lapSnapshots.length > 0) {
@@ -176,7 +205,7 @@ export function RaceBroadcastPlayer({
               return nextSnapshots;
             });
           }
-          if (payload.results && payload.results.length > 0) {
+          if (payload.results) {
             setLiveResults(payload.results as ResultRow[]);
           }
         } else if (
@@ -187,12 +216,13 @@ export function RaceBroadcastPlayer({
           setTrackFlag(payload.trackFlag);
         }
       },
-      initialStatus
+      initialStatus,
+      initialUpdatedAt
     );
 
     client.start();
     return () => client.stop();
-  }, [raceId, initialStatus]);
+  }, [raceId, initialStatus, initialUpdatedAt, initialEvents]);
 
   useEffect(() => {
     if (!isPlaying || !hasBroadcast) return;

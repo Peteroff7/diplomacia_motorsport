@@ -1,7 +1,8 @@
 import React from "react";
 import Link from "next/link";
 import { prisma } from "@/lib/prisma";
-import { getActiveUser } from "@/lib/session";
+import { TEAM_PUBLIC_SELECT } from "@/lib/prisma-selects";
+import { getNavbarUser } from "@/lib/session";
 import { getCachedActiveSeason } from "@/lib/server-cache";
 import { CareerClient } from "@/components/CareerClient";
 import { DynamicSection } from "@/components/DynamicSection";
@@ -11,7 +12,7 @@ export const dynamic = "force-dynamic";
 
 export default async function CareerPage() {
   const [activeUser, activeSeason] = await Promise.all([
-    getActiveUser(),
+    getNavbarUser(),
     getCachedActiveSeason(),
   ]);
 
@@ -64,7 +65,7 @@ export default async function CareerPage() {
   const driver = await prisma.driver.findUnique({
     where: { id: targetDriverId },
     include: {
-      team: true,
+      team: { select: TEAM_PUBLIC_SELECT },
       attributes: true,
       experienceHistory: {
         orderBy: { createdAt: "desc" },

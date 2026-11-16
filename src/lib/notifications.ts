@@ -41,15 +41,59 @@ export interface NotificationItem {
 
 export const NOTIFICATIONS_CONFIG_RECORD_ID = "system-notifications-data";
 
+function deriveFallbackVersion(rawJson: string): string {
+  let hash = 2166136261;
+  for (let i = 0; i < rawJson.length; i++) {
+    hash ^= rawJson.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  return `v-${rawJson.length}-${(hash >>> 0).toString(16)}`;
+}
+
+async function fetchNotificationsVersionFromDb(): Promise<string> {
+  try {
+    const record = await prisma.auditLog.findUnique({
+      where: { id: NOTIFICATIONS_CONFIG_RECORD_ID },
+      select: { previousState: true, createdAt: true },
+    });
+    if (!record) return "empty";
+    if (record.previousState && record.previousState !== "[]") {
+      return record.previousState;
+    }
+    return `init-${record.createdAt.getTime()}`;
+  } catch {
+    return "empty";
+  }
+}
+
+export async function getNotificationsStoreVersion(options?: {
+  fresh?: boolean;
+}): Promise<string> {
+  if (options?.fresh) {
+    return fetchNotificationsVersionFromDb();
+  }
+  return getOrSetCache(
+    "notifications:version",
+    5_000,
+    ["notifications"],
+    fetchNotificationsVersionFromDb
+  );
+}
+
 async function fetchNotificationsFromDb(): Promise<NotificationItem[]> {
   try {
     const record = await prisma.auditLog.findUnique({
       where: { id: NOTIFICATIONS_CONFIG_RECORD_ID },
-      select: { newState: true },
+      select: { newState: true, previousState: true },
     });
     if (!record || !record.newState) {
       return [];
     }
+    const ver =
+      record.previousState && record.previousState !== "[]"
+        ? record.previousState
+        : deriveFallbackVersion(record.newState);
+    setCacheValue("notifications:version", ver, 5_000, ["notifications"]);
     const parsed = JSON.parse(record.newState);
     if (!Array.isArray(parsed)) return [];
     return parsed as NotificationItem[];
@@ -78,11 +122,15 @@ export async function saveNotificationsStore(
   // Limita o histórico aos últimos 200 itens para performance máxima
   const trimmed = items.slice(0, 200);
   const payload = JSON.stringify(trimmed);
+  const nextVersion = `v-${Date.now()}-${Math.random()
+    .toString(36)
+    .substring(2, 7)}`;
 
   // Tenta atualizar diretamente o registro existente sem consultar a tabela User
   const updatedCount = await prisma.auditLog.updateMany({
     where: { id: NOTIFICATIONS_CONFIG_RECORD_ID },
     data: {
+      previousState: nextVersion,
       newState: payload,
       summary: `Central de notificações atualizada (${trimmed.length} itens).`,
     },
@@ -102,6 +150,7 @@ export async function saveNotificationsStore(
     await prisma.auditLog.upsert({
       where: { id: NOTIFICATIONS_CONFIG_RECORD_ID },
       update: {
+        previousState: nextVersion,
         newState: payload,
         summary: `Central de notificações atualizada (${trimmed.length} itens).`,
       },
@@ -112,7 +161,7 @@ export async function saveNotificationsStore(
         targetEntity: "Notification",
         targetId: "global",
         summary: `Central de notificações inicializada (${trimmed.length} itens).`,
-        previousState: "[]",
+        previousState: nextVersion,
         newState: payload,
         reason: "Armazenamento unificado de notificações e convites.",
       },
@@ -121,6 +170,7 @@ export async function saveNotificationsStore(
 
   invalidateCacheTags(["notifications"]);
   setCacheValue("notifications:store", trimmed, 15_000, ["notifications"]);
+  setCacheValue("notifications:version", nextVersion, 5_000, ["notifications"]);
 }
 
 export async function createNotification(

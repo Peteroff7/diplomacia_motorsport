@@ -62,7 +62,9 @@ export function PersistentCacheProvider({
   }
 
   useEffect(() => {
-    // 1. Carrega instantaneamente do IndexedDB na abertura do site
+    // Carrega o catálogo já persistido localmente no IndexedDB (sem disparar /api/sync automaticamente,
+    // pois as páginas já recebem os dados via Server Components e usePersistentCache não possui consumidores ativos).
+    // A estrutura de triggerSync(forceFull) permanece disponível para chamadas explícitas sob demanda.
     readCachedCatalog().then((cat) => {
       if (cat.lastSyncAt) {
         setTeams(cat.teams);
@@ -70,16 +72,7 @@ export function PersistentCacheProvider({
         setCircuits(cat.circuits);
         setLastSyncAt(cat.lastSyncAt);
       }
-      // 2. Sincroniza incrementalmente registros modificados em background
-      triggerSync(false);
     });
-
-    const handleInvalidate = () => {
-      triggerSync(true);
-    };
-    window.addEventListener("dm:cache-synced", handleInvalidate);
-    return () =>
-      window.removeEventListener("dm:cache-synced", handleInvalidate);
   }, []);
 
   return (

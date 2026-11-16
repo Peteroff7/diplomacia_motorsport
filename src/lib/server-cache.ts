@@ -52,13 +52,15 @@ export async function getOrSetCache<T>(
   ttlMs: number,
   tags: ServerCacheTag[],
   fetcher: () => Promise<T>,
-  options?: { isVersionedKey?: boolean }
+  options?: { isVersionedKey?: boolean; allowServerlessTtl?: boolean }
 ): Promise<T> {
   const now = Date.now();
-  const isVersioned =
-    options?.isVersionedKey === true || key.startsWith("realtime:race:");
+  const keepFullTtl =
+    options?.isVersionedKey === true ||
+    options?.allowServerlessTtl === true ||
+    key.startsWith("realtime:race:");
   const effectiveTtlMs =
-    IS_SERVERLESS && !isVersioned
+    IS_SERVERLESS && !keepFullTtl
       ? Math.min(ttlMs, SERVERLESS_MUTABLE_MAX_TTL_MS)
       : ttlMs;
 

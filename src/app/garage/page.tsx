@@ -1,6 +1,7 @@
 import React from "react";
 import Link from "next/link";
 import { prisma } from "@/lib/prisma";
+import { TEAM_PUBLIC_SELECT } from "@/lib/prisma-selects";
 import { getActiveUser } from "@/lib/session";
 import { getCachedActiveSeason } from "@/lib/server-cache";
 import { GarageClient } from "@/components/GarageClient";
@@ -111,7 +112,12 @@ export default async function GaragePage() {
   } else if (isStaff) {
     targetTeamId =
       activeUser.ownedTeam?.id ||
-      (await prisma.team.findFirst({ where: { status: "APPROVED" } }))?.id ||
+      (
+        await prisma.team.findFirst({
+          where: { status: "APPROVED" },
+          select: { id: true },
+        })
+      )?.id ||
       null;
     canInvest = true;
   } else if (isTitularDriver && activeUser.driver?.team) {
@@ -131,7 +137,8 @@ export default async function GaragePage() {
 
   const team = await prisma.team.findUnique({
     where: { id: targetTeamId },
-    include: {
+    select: {
+      ...TEAM_PUBLIC_SELECT,
       drivers: {
         include: { attributes: true },
         orderBy: { number: "asc" },

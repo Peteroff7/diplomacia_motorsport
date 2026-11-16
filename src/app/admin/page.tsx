@@ -49,7 +49,10 @@ export default async function AdminPage() {
         orderBy: { roundNumber: "asc" },
       }),
       prisma.driver.findMany({
-        include: { team: true, user: true },
+        include: {
+          team: { select: { shortName: true } },
+          user: { select: { name: true, email: true } },
+        },
         orderBy: { number: "asc" },
       }),
       prisma.circuit.findMany({
@@ -62,7 +65,19 @@ export default async function AdminPage() {
                 notIn: [SPONSORS_CONFIG_RECORD_ID, "system-notifications-data"],
               },
             },
-            include: { admin: true },
+            select: {
+              id: true,
+              actionType: true,
+              targetEntity: true,
+              summary: true,
+              reason: true,
+              createdAt: true,
+              admin: {
+                select: {
+                  name: true,
+                },
+              },
+            },
             orderBy: { createdAt: "desc" },
             take: 40,
           })
@@ -168,8 +183,6 @@ export default async function AdminPage() {
               targetEntity: log.targetEntity,
               summary: log.summary,
               reason: log.reason,
-              previousState: log.previousState,
-              newState: log.newState,
               createdAt: log.createdAt.toISOString(),
             }))
           : []

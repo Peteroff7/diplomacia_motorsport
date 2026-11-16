@@ -8,7 +8,6 @@ import {
   XCircle,
   Flag,
   Users,
-  Shield,
   Info,
   Check,
   X,
@@ -21,6 +20,11 @@ interface NotificationBellProps {
   currentUserTeamId?: string | null;
 }
 
+const AUTH_POLL_INTERVAL_MS = 120_000; // 120s para usuários autenticados
+const RETURN_TO_TAB_MIN_ELAPSED_MS = 30_000; // Mínimo de 30s para revalidar ao focar a aba
+const IDLE_SCALE_TO_ZERO_MS = 270_000; // 4,5 min sem interação do usuário pausa polling para permitir Scale-to-Zero (5 min) no Neon
+const BROADCAST_CHANNEL_NAME = "dm_notifications_sync_v1";
+
 export function NotificationBell({
   currentUserId,
   currentUserTeamId,
@@ -29,71 +33,206 @@ export function NotificationBell({
   const [open, setOpen] = useState(false);
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
   const [unreadCount, setUnreadCount] = useState(0);
-  const [loading, setLoading] = useState(false);
   const [actingId, setActingId] = useState<string | null>(null);
+
   const isFetchingRef = React.useRef(false);
   const lastFetchedAtRef = React.useRef(0);
+  const lastVersionRef = React.useRef<string | null>(null);
+  const lastActivityAtRef = React.useRef(Date.now());
+  const channelRef = React.useRef<BroadcastChannel | null>(null);
 
-  const fetchNotifications = React.useCallback(async (force = false) => {
-    if (isFetchingRef.current) return;
-    if (
-      !force &&
-      typeof document !== "undefined" &&
-      document.visibilityState === "hidden"
-    ) {
-      return;
-    }
-    const now = Date.now();
-    if (!force && now - lastFetchedAtRef.current < 10_000) {
-      return;
-    }
+  const fetchNotifications = React.useCallback(
+    async (options?: { force?: boolean; bypassVersion?: boolean }) => {
+      const force = options?.force === true;
+      const bypassVersion = options?.bypassVersion === true;
 
-    isFetchingRef.current = true;
-    try {
-      const res = await fetch("/api/notifications");
-      if (res.ok) {
-        const data = await res.json();
-        setNotifications(data.notifications || []);
-        setUnreadCount(data.unreadCount || 0);
-        lastFetchedAtRef.current = Date.now();
+      if (isFetchingRef.current) return;
+      if (
+        !force &&
+        typeof document !== "undefined" &&
+        document.visibilityState === "hidden"
+      ) {
+        return;
       }
-    } catch {
-      // Ignora erro de rede em background
-    } finally {
-      isFetchingRef.current = false;
-    }
-  }, []);
 
+      const now = Date.now();
+      if (!force && now - lastFetchedAtRef.current < 10_000) {
+        return;
+      }
+
+      // Se o usuário estiver completamente inativo por > 4,5 min em poll automático,
+      // omite a chamada de background para permitir que o Neon entre em Scale to Zero (5 min).
+      // Assim que o usuário mexer no mouse, focar a aba ou abrir o sino, atualiza imediatamente.
+      if (!force && now - lastActivityAtRef.current >= IDLE_SCALE_TO_ZERO_MS) {
+        return;
+      }
+
+      isFetchingRef.current = true;
+      try {
+        const versionToSend =
+          !bypassVersion && lastVersionRef.current
+            ? `?version=${encodeURIComponent(lastVersionRef.current)}`
+            : "";
+        const res = await fetch(`/api/notifications${versionToSend}`, {
+          cache: "no-store",
+        });
+        if (res.ok) {
+          const data = await res.json();
+          lastFetchedAtRef.current = Date.now();
+
+          if (data.version) {
+            lastVersionRef.current = data.version;
+          }
+
+          if (!data.unchanged && Array.isArray(data.notifications)) {
+            setNotifications(data.notifications);
+            setUnreadCount(data.unreadCount || 0);
+
+            // Sincroniza outras abas abertas do mesmo navegador para evitar requisições duplicadas
+            if (channelRef.current) {
+              try {
+                channelRef.current.postMessage({
+                  type: "NOTIFICATIONS_UPDATED",
+                  userId: currentUserId || null,
+                  version: data.version || null,
+                  notifications: data.notifications,
+                  unreadCount: data.unreadCount || 0,
+                  fetchedAt: lastFetchedAtRef.current,
+                });
+              } catch {
+                // Ignora erro de BroadcastChannel
+              }
+            }
+          } else if (data.unchanged && channelRef.current) {
+            try {
+              channelRef.current.postMessage({
+                type: "NOTIFICATIONS_CHECKED_UNCHANGED",
+                userId: currentUserId || null,
+                version: data.version || lastVersionRef.current,
+                fetchedAt: lastFetchedAtRef.current,
+              });
+            } catch {
+              // Ignora
+            }
+          }
+        }
+      } catch {
+        // Ignora erro transitório de rede em background
+      } finally {
+        isFetchingRef.current = false;
+      }
+    },
+    [currentUserId]
+  );
+
+  // Sincronização entre múltiplas abas abertas (BroadcastChannel) e rastreamento de atividade
   useEffect(() => {
-    fetchNotifications(true);
-    // Intervalo adaptativo: 45s para usuários autenticados, 90s para visitantes (apenas avisos globais)
-    const pollIntervalMs = currentUserId ? 45_000 : 90_000;
-    const interval = setInterval(() => {
-      fetchNotifications(false);
-    }, pollIntervalMs);
+    if (typeof window === "undefined") return;
 
-    const handleVisibilityChange = () => {
-      if (document.visibilityState === "visible") {
-        fetchNotifications(false);
+    if ("BroadcastChannel" in window) {
+      try {
+        const bc = new BroadcastChannel(BROADCAST_CHANNEL_NAME);
+        bc.onmessage = (ev) => {
+          const msg = ev.data;
+          if (!msg || msg.userId !== (currentUserId || null)) return;
+          if (msg.type === "NOTIFICATIONS_UPDATED") {
+            lastFetchedAtRef.current = msg.fetchedAt || Date.now();
+            if (msg.version) lastVersionRef.current = msg.version;
+            setNotifications(msg.notifications || []);
+            setUnreadCount(msg.unreadCount || 0);
+          } else if (msg.type === "NOTIFICATIONS_CHECKED_UNCHANGED") {
+            lastFetchedAtRef.current = msg.fetchedAt || Date.now();
+            if (msg.version) lastVersionRef.current = msg.version;
+          }
+        };
+        channelRef.current = bc;
+      } catch {
+        channelRef.current = null;
+      }
+    }
+
+    const markUserActive = () => {
+      const now = Date.now();
+      const wasIdle = now - lastActivityAtRef.current >= IDLE_SCALE_TO_ZERO_MS;
+      lastActivityAtRef.current = now;
+      // Se o usuário estava inativo (>4.5 min) e voltou a interagir, verifica se há novidade
+      if (wasIdle && now - lastFetchedAtRef.current >= AUTH_POLL_INTERVAL_MS) {
+        fetchNotifications({ force: false });
       }
     };
-    document.addEventListener("visibilitychange", handleVisibilityChange);
+
+    window.addEventListener("pointerdown", markUserActive, { passive: true });
+    window.addEventListener("keydown", markUserActive, { passive: true });
 
     return () => {
-      clearInterval(interval);
-      document.removeEventListener("visibilitychange", handleVisibilityChange);
+      window.removeEventListener("pointerdown", markUserActive);
+      window.removeEventListener("keydown", markUserActive);
+      if (channelRef.current) {
+        channelRef.current.close();
+        channelRef.current = null;
+      }
     };
   }, [currentUserId, fetchNotifications]);
 
+  // Busca inicial ao montar ou ao mudar usuário/equipe (login/logout) + Polling apenas para autenticados
+  useEffect(() => {
+    lastVersionRef.current = null;
+    lastFetchedAtRef.current = 0;
+    lastActivityAtRef.current = Date.now();
+    fetchNotifications({ force: true, bypassVersion: true });
+
+    // Visitantes deslogados NÃO mantêm polling periódico contínuo (permite Scale to Zero imediato).
+    // Usuários autenticados verificam a cada 120 segundos quando a aba está visível e ativa.
+    let interval: ReturnType<typeof setInterval> | null = null;
+    if (currentUserId) {
+      interval = setInterval(() => {
+        if (
+          typeof document !== "undefined" &&
+          document.visibilityState === "hidden"
+        ) {
+          return;
+        }
+        fetchNotifications({ force: false });
+      }, AUTH_POLL_INTERVAL_MS);
+    }
+
+    const handleReturnToTab = () => {
+      if (
+        typeof document !== "undefined" &&
+        document.visibilityState === "visible"
+      ) {
+        lastActivityAtRef.current = Date.now();
+        if (
+          Date.now() - lastFetchedAtRef.current >=
+          RETURN_TO_TAB_MIN_ELAPSED_MS
+        ) {
+          fetchNotifications({ force: true });
+        }
+      }
+    };
+
+    document.addEventListener("visibilitychange", handleReturnToTab);
+    window.addEventListener("focus", handleReturnToTab);
+
+    return () => {
+      if (interval) clearInterval(interval);
+      document.removeEventListener("visibilitychange", handleReturnToTab);
+      window.removeEventListener("focus", handleReturnToTab);
+    };
+  }, [currentUserId, currentUserTeamId, fetchNotifications]);
+
   async function handleMarkAllAsRead() {
     try {
-      await fetch("/api/notifications", {
+      const res = await fetch("/api/notifications", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action: "MARK_ALL_READ" }),
       });
-      setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
-      setUnreadCount(0);
+      if (res.ok) {
+        setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
+        setUnreadCount(0);
+        lastVersionRef.current = null;
+      }
     } catch {
       // Ignora erro
     }
@@ -115,7 +254,8 @@ export function NotificationBell({
         }),
       });
       if (res.ok) {
-        await fetchNotifications(true);
+        lastVersionRef.current = null;
+        await fetchNotifications({ force: true, bypassVersion: true });
         router.refresh();
       }
     } finally {
@@ -127,9 +267,16 @@ export function NotificationBell({
     <div className="relative">
       <button
         onClick={() => {
-          setOpen(!open);
-          if (!open && unreadCount > 0) {
-            handleMarkAllAsRead();
+          const nextOpen = !open;
+          setOpen(nextOpen);
+          lastActivityAtRef.current = Date.now();
+          if (nextOpen) {
+            // Ao abrir o sino: executa atualização imediata e marca como lidas se houver não lidas
+            fetchNotifications({ force: true }).then(() => {
+              if (unreadCount > 0) {
+                handleMarkAllAsRead();
+              }
+            });
           }
         }}
         className="relative flex h-8 w-8 sm:h-9 sm:w-9 items-center justify-center rounded-lg border border-motorsport-border bg-motorsport-surface text-slate-300 transition hover:border-slate-500 hover:text-white"
@@ -264,4 +411,3 @@ export function NotificationBell({
     </div>
   );
 }
-

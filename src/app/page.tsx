@@ -24,7 +24,7 @@ export const dynamic = "force-dynamic";
 export default async function HomePage() {
   const [activeSeason, sponsors] = await Promise.all([
     getCachedActiveSeason(),
-    getSponsors(),
+    getSponsors({ slot: "HOME_MAIN" }),
   ]);
 
   const {
@@ -45,6 +45,7 @@ export default async function HomePage() {
         approvedTeams,
         titularDrivers,
       ] = await Promise.all([
+        // 1. Consulta enxuta do calendário: apenas metadados das etapas (sem results nem events de todas as corridas)
         prisma.race.findMany({
           where: activeSeason ? { seasonId: activeSeason.id } : undefined,
           select: {
@@ -59,18 +60,16 @@ export default async function HomePage() {
             fastestLapDriverId: true,
             fastestLapTimeMs: true,
             suspensionReason: true,
-            circuit: true,
-            results: {
-              include: {
-                driver: true,
-                team: true,
+            circuit: {
+              select: {
+                id: true,
+                name: true,
+                city: true,
+                country: true,
+                lengthKm: true,
+                laps: true,
+                corners: true,
               },
-              orderBy: { finishPosition: "asc" },
-            },
-            events: {
-              where: { severity: { in: ["HIGHLIGHT", "CRITICAL"] } },
-              orderBy: { lap: "desc" },
-              take: 6,
             },
           },
           orderBy: { roundNumber: "asc" },
@@ -79,8 +78,33 @@ export default async function HomePage() {
           where: activeSeason
             ? { seasonId: activeSeason.id, type: "DRIVER" }
             : { type: "DRIVER" },
-          include: {
-            driver: { include: { team: true, attributes: true } },
+          select: {
+            id: true,
+            driverId: true,
+            position: true,
+            points: true,
+            wins: true,
+            podiums: true,
+            driver: {
+              select: {
+                id: true,
+                name: true,
+                number: true,
+                code: true,
+                team: {
+                  select: {
+                    id: true,
+                    name: true,
+                    primaryColor: true,
+                  },
+                },
+                attributes: {
+                  select: {
+                    overall: true,
+                  },
+                },
+              },
+            },
           },
           orderBy: { position: "asc" },
           take: 6,
@@ -89,8 +113,36 @@ export default async function HomePage() {
           where: activeSeason
             ? { seasonId: activeSeason.id, type: "CONSTRUCTOR" }
             : { type: "CONSTRUCTOR" },
-          include: {
-            team: { include: { cars: true, drivers: true } },
+          select: {
+            id: true,
+            teamId: true,
+            position: true,
+            points: true,
+            wins: true,
+            podiums: true,
+            team: {
+              select: {
+                id: true,
+                name: true,
+                shortName: true,
+                primaryColor: true,
+                cars: {
+                  where: activeSeason ? { seasonId: activeSeason.id } : undefined,
+                  select: {
+                    modelName: true,
+                    overall: true,
+                  },
+                  take: 1,
+                },
+                drivers: {
+                  where: { isTitular: true },
+                  select: {
+                    code: true,
+                  },
+                  orderBy: { number: "asc" },
+                },
+              },
+            },
           },
           orderBy: { position: "asc" },
           take: 6,
@@ -103,8 +155,78 @@ export default async function HomePage() {
         }),
       ]);
 
+      // Identifica a última corrida concluída exatamente pela mesma regra original
+      const completedRacesMeta = racesList.filter(
+        (r) => r.status === "HOMOLOGATED" || r.status === "COMPLETED"
+      );
+      const lastRaceMeta =
+        completedRacesMeta[completedRacesMeta.length - 1] || null;
+
+      // 2. Carrega resultados (apenas Pódio Top 3 + Volta Mais Rápida) e os 6 destaques SOMENTE para a última corrida concluída
+      const lastRaceDetails = lastRaceMeta
+        ? await prisma.race.findUnique({
+            where: { id: lastRaceMeta.id },
+            select: {
+              results: {
+                where: {
+                  OR: [
+                    { finishPosition: { lte: 3 } },
+                    { isFastestLap: true },
+                  ],
+                },
+                select: {
+                  id: true,
+                  driverId: true,
+                  finishPosition: true,
+                  pointsEarned: true,
+                  totalTimeMs: true,
+                  gapToLeaderMs: true,
+                  isFastestLap: true,
+                  driver: {
+                    select: {
+                      name: true,
+                    },
+                  },
+                  team: {
+                    select: {
+                      name: true,
+                      primaryColor: true,
+                    },
+                  },
+                },
+                orderBy: { finishPosition: "asc" },
+              },
+              events: {
+                where: { severity: { in: ["HIGHLIGHT", "CRITICAL"] } },
+                select: {
+                  id: true,
+                  lap: true,
+                  type: true,
+                  description: true,
+                },
+                orderBy: { lap: "desc" },
+                take: 6,
+              },
+            },
+          })
+        : null;
+
+      const enrichedRaces = racesList.map((r) =>
+        lastRaceMeta && r.id === lastRaceMeta.id && lastRaceDetails
+          ? {
+              ...r,
+              results: lastRaceDetails.results,
+              events: lastRaceDetails.events,
+            }
+          : {
+              ...r,
+              results: [],
+              events: [],
+            }
+      );
+
       return {
-        races: racesList,
+        races: enrichedRaces,
         driverStandings: driversStandingsList,
         constructorStandings: constructorsStandingsList,
         approvedTeamsCount: approvedTeams,
@@ -325,7 +447,10 @@ export default async function HomePage() {
 
               {/* Cards do Pódio 1º, 2º, 3º */}
               <div className="grid gap-3 sm:grid-cols-3">
-                {lastRace.results.slice(0, 3).map((res, idx) => {
+                {lastRace.results
+                  .filter((r) => r.finishPosition <= 3)
+                  .slice(0, 3)
+                  .map((res, idx) => {
                   const badgeColors = [
                     "from-amber-500/25 to-amber-900/10 border-amber-500/50 text-amber-300",
                     "from-slate-400/20 to-slate-800/10 border-slate-400/40 text-slate-200",

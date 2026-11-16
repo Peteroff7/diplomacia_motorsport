@@ -14,7 +14,7 @@ export async function GET(
   { params }: { params: { id: string } }
 ) {
   try {
-    const [race, staff, activeUser] = await Promise.all([
+    const [race, activeUser] = await Promise.all([
       prisma.race.findUnique({
         where: { id: params.id },
         select: {
@@ -25,9 +25,9 @@ export async function GET(
           circuit: true,
         },
       }),
-      getStaffUser(),
       getActiveUser(),
     ]);
+    const staff = await getStaffUser(activeUser);
 
     if (!race) {
       return NextResponse.json(
@@ -247,10 +247,8 @@ export async function POST(
       );
     }
 
-    const [staff, activeUser] = await Promise.all([
-      getStaffUser(),
-      getActiveUser(),
-    ]);
+    const activeUser = await getActiveUser();
+    const staff = await getStaffUser(activeUser);
 
     const isAdmin = !!staff;
     const isOwner = activeUser?.ownedTeam?.id === teamId;

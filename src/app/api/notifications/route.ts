@@ -10,37 +10,93 @@ import {
   getUserNotifications,
   createNotification,
   getNotificationsStore,
+  getNotificationsStoreVersion,
   saveNotificationsStore,
 } from "@/lib/notifications";
 import { prisma } from "@/lib/prisma";
+import { TEAM_PUBLIC_SELECT } from "@/lib/prisma-selects";
 import { invalidateCacheTags } from "@/lib/server-cache";
 
-export async function GET() {
-  const sessionUserId = getSessionUserId();
+export async function GET(req: NextRequest) {
+  const sessionUserId = getSessionUserId(req);
+  const knownVersion =
+    req.nextUrl.searchParams.get("version") ||
+    req.headers.get("if-none-match") ||
+    null;
+
   if (!sessionUserId) {
-    // Visitante deslogado: retorna apenas comunicados globais do cache em memória sem consultar User no banco
+    // Visitante deslogado: valida apenas a versão do store sem consultar User/Team nem transferir newState se inalterado
+    const storeVersion = await getNotificationsStoreVersion();
+    const compositeVersion = `${storeVersion}:anon`;
+
+    if (knownVersion && knownVersion === compositeVersion) {
+      return NextResponse.json(
+        { unchanged: true, version: compositeVersion },
+        { headers: { ETag: compositeVersion } }
+      );
+    }
+
     const notifications = await getUserNotifications(null, null);
-    return NextResponse.json({
-      notifications,
-      unreadCount: notifications.filter((n) => !n.read).length,
-    });
+    return NextResponse.json(
+      {
+        unchanged: false,
+        version: compositeVersion,
+        notifications,
+        unreadCount: notifications.filter((n) => !n.read).length,
+      },
+      { headers: { ETag: compositeVersion } }
+    );
   }
 
-  const user = await getActiveUser();
-  const teamId = user?.ownedTeam?.id || null;
-  const notifications = await getUserNotifications(user?.id, teamId);
+  // Usuário autenticado via cookie HMAC: consulta mínima no servidor (apenas id, role e ownedTeam.id)
+  // Jamais confia em teamId enviado pelo cliente.
+  const [storeVersion, userRecord] = await Promise.all([
+    getNotificationsStoreVersion(),
+    prisma.user.findUnique({
+      where: { id: sessionUserId },
+      select: {
+        id: true,
+        role: true,
+        ownedTeam: {
+          select: { id: true },
+        },
+      },
+    }),
+  ]);
 
-  return NextResponse.json({
-    notifications,
-    unreadCount: notifications.filter((n) => !n.read).length,
-  });
+  const isValidUser =
+    userRecord && (userRecord.role !== "ADMIN" || isAdminAuthenticated(req));
+  const validUserId = isValidUser ? userRecord.id : null;
+  const validTeamId = isValidUser ? userRecord.ownedTeam?.id ?? null : null;
+  const compositeVersion = validUserId
+    ? `${storeVersion}:u:${validUserId}:t:${validTeamId || "none"}`
+    : `${storeVersion}:anon`;
+
+  if (knownVersion && knownVersion === compositeVersion) {
+    return NextResponse.json(
+      { unchanged: true, version: compositeVersion },
+      { headers: { ETag: compositeVersion } }
+    );
+  }
+
+  const notifications = await getUserNotifications(validUserId, validTeamId);
+
+  return NextResponse.json(
+    {
+      unchanged: false,
+      version: compositeVersion,
+      notifications,
+      unreadCount: notifications.filter((n) => !n.read).length,
+    },
+    { headers: { ETag: compositeVersion } }
+  );
 }
 
 export async function POST(req: NextRequest) {
   try {
     const user = await getActiveUser();
     const isAdmin = isAdminAuthenticated();
-    const staff = await getStaffUser();
+    const staff = await getStaffUser(user);
     if (!user && !isAdmin && !staff) {
       return NextResponse.json({ error: "Não autenticado." }, { status: 401 });
     }
@@ -104,7 +160,11 @@ export async function POST(req: NextRequest) {
 
       const team = await prisma.team.findUnique({
         where: { id: teamId },
-        include: { drivers: true, owner: true },
+        select: {
+          ...TEAM_PUBLIC_SELECT,
+          drivers: true,
+          owner: true,
+        },
       });
 
       if (!team) {
@@ -207,7 +267,7 @@ export async function POST(req: NextRequest) {
 
       const driver = await prisma.driver.findUnique({
         where: { id: user.driver.id },
-        include: { team: true },
+        include: { team: { select: TEAM_PUBLIC_SELECT } },
       });
       if (!driver) {
         return NextResponse.json(
@@ -218,7 +278,11 @@ export async function POST(req: NextRequest) {
 
       const team = await prisma.team.findUnique({
         where: { id: teamId },
-        include: { drivers: true, owner: true },
+        select: {
+          ...TEAM_PUBLIC_SELECT,
+          drivers: true,
+          owner: true,
+        },
       });
 
       if (!team) {
@@ -337,7 +401,10 @@ export async function POST(req: NextRequest) {
           // Verifica se escuderia ainda tem vaga
           const team = await prisma.team.findUnique({
             where: { id: invData.teamId },
-            include: { drivers: true },
+            select: {
+              ...TEAM_PUBLIC_SELECT,
+              drivers: true,
+            },
           });
 
           if (!team) {
@@ -393,7 +460,10 @@ export async function POST(req: NextRequest) {
         if (responseAction === "ACCEPT") {
           const team = await prisma.team.findUnique({
             where: { id: invData.teamId },
-            include: { drivers: true },
+            select: {
+              ...TEAM_PUBLIC_SELECT,
+              drivers: true,
+            },
           });
 
           if (!team) {
@@ -410,7 +480,7 @@ export async function POST(req: NextRequest) {
 
           const currentDriver = await prisma.driver.findUnique({
             where: { id: invData.driverId },
-            include: { team: true },
+            include: { team: { select: TEAM_PUBLIC_SELECT } },
           });
 
           const previousTeam = currentDriver?.team;

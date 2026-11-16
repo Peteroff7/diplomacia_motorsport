@@ -1,6 +1,7 @@
 import React from "react";
 import Link from "next/link";
 import { prisma } from "@/lib/prisma";
+import { TEAM_PUBLIC_SELECT } from "@/lib/prisma-selects";
 import { formatLapTime } from "@/engine/simulator";
 import { getOrSetCache } from "@/lib/server-cache";
 import { MapPin, Calendar, Zap, ArrowRight } from "lucide-react";
@@ -25,7 +26,10 @@ export default async function CircuitsPage() {
               weather: true,
               results: {
                 where: { finishPosition: 1 },
-                include: { driver: true, team: true },
+                include: {
+                  driver: true,
+                  team: { select: TEAM_PUBLIC_SELECT },
+                },
               },
             },
             orderBy: { roundNumber: "asc" },

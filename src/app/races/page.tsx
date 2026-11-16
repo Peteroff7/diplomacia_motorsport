@@ -1,6 +1,7 @@
 import React from "react";
 import Link from "next/link";
 import { prisma } from "@/lib/prisma";
+import { TEAM_PUBLIC_SELECT } from "@/lib/prisma-selects";
 import { DynamicSection } from "@/components/DynamicSection";
 import { SponsorBannerDisplay } from "@/components/SponsorBannerDisplay";
 import { getSponsors } from "@/lib/sponsors";
@@ -19,7 +20,7 @@ export const dynamic = "force-dynamic";
 export default async function RacesCalendarPage() {
   const [activeSeason, sponsors] = await Promise.all([
     getCachedActiveSeason(),
-    getSponsors(),
+    getSponsors({ slot: "RACE_BROADCAST" }),
   ]);
 
   const races = await getOrSetCache(
@@ -45,7 +46,7 @@ export default async function RacesCalendarPage() {
           circuit: true,
           results: {
             where: { finishPosition: { lte: 3 }, status: "FINISHED" },
-            include: { driver: true, team: true },
+            include: { driver: true, team: { select: TEAM_PUBLIC_SELECT } },
             orderBy: { finishPosition: "asc" },
           },
         },

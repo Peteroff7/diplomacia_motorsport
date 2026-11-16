@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { RACE_EVENT_PUBLIC_SELECT } from "@/lib/prisma-selects";
 import { getOrSetCache } from "@/lib/server-cache";
 
 export const dynamic = "force-dynamic";
@@ -22,6 +23,7 @@ async function getFullRaceSnapshot(raceId: string, updatedAtKey: string) {
             orderBy: { finishPosition: "asc" },
           },
           events: {
+            select: RACE_EVENT_PUBLIC_SELECT,
             orderBy: [{ lap: "asc" }, { createdAt: "asc" }],
           },
         },
@@ -185,7 +187,8 @@ export async function GET(
           );
           if (payload) {
             const eventId = `seq-${payload.latestSeq}`;
-            const chunk = `id: ${eventId}\nevent: race_update\ndata: ${JSON.stringify(
+            // Inclui diretiva retry: 30000 para evitar reconexões agressivas de clientes EventSource externos
+            const chunk = `retry: 30000\nid: ${eventId}\nevent: race_update\ndata: ${JSON.stringify(
               payload
             )}\n\n`;
             controller.enqueue(encoder.encode(chunk));

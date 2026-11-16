@@ -1,6 +1,7 @@
 import React from "react";
 import Link from "next/link";
 import { prisma } from "@/lib/prisma";
+import { TEAM_PUBLIC_SELECT } from "@/lib/prisma-selects";
 import { formatLapTime } from "@/engine/simulator";
 import { F1_POINTS_TABLE } from "@/engine/progression";
 import { DynamicSection } from "@/components/DynamicSection";
@@ -33,7 +34,7 @@ export default async function ChampionshipPage() {
               include: {
                 driver: {
                   include: {
-                    team: true,
+                    team: { select: TEAM_PUBLIC_SELECT },
                     attributes: true,
                   },
                 },
@@ -46,7 +47,8 @@ export default async function ChampionshipPage() {
                 : { type: "CONSTRUCTOR" },
               include: {
                 team: {
-                  include: {
+                  select: {
+                    ...TEAM_PUBLIC_SELECT,
                     drivers: true,
                     cars: {
                       where: activeSeason
@@ -74,7 +76,7 @@ export default async function ChampionshipPage() {
         };
       }
     ),
-    getSponsors(),
+    getSponsors({ slot: "CHAMPIONSHIP_TOP" }),
   ]);
 
   const {

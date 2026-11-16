@@ -2,7 +2,8 @@ import React from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
-import { getActiveUser } from "@/lib/session";
+import { TEAM_PUBLIC_SELECT } from "@/lib/prisma-selects";
+import { getNavbarUser } from "@/lib/session";
 import { DriverRadarChart } from "@/components/DriverRadarChart";
 import { getXpForNextLevel } from "@/engine/progression";
 import { formatTotalRaceTime } from "@/engine/simulator";
@@ -24,11 +25,11 @@ export default async function DriverDetailPage({
   params: { id: string };
 }) {
   const [activeUser, driver] = await Promise.all([
-    getActiveUser(),
+    getNavbarUser(),
     prisma.driver.findUnique({
       where: { id: params.id },
       include: {
-        team: true,
+        team: { select: TEAM_PUBLIC_SELECT },
         attributes: true,
         raceResults: {
           include: {
@@ -42,7 +43,7 @@ export default async function DriverDetailPage({
                 },
               },
             },
-            team: true,
+            team: { select: TEAM_PUBLIC_SELECT },
           },
           orderBy: { createdAt: "desc" },
           take: 50,

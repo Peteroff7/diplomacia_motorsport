@@ -339,10 +339,21 @@ export async function syncPersistentCache(forceFull = false): Promise<{
   }
 }
 
-/** Dispara invalidação e ressincronização imediata após alterações de dados */
+/** Marca o estado local de sincronização como expirado e notifica ouvintes sem disparar fetch de rede automático */
 export async function invalidatePersistentCache() {
   if (typeof window === "undefined") return;
-  await syncPersistentCache(true);
+  try {
+    const db = await openDatabase();
+    await new Promise<void>((resolve) => {
+      const tx = db.transaction(["meta"], "readwrite");
+      tx.objectStore("meta").delete("sync_state");
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => resolve();
+    });
+    db.close();
+  } catch {
+    // Ignora se IndexedDB não estiver disponível
+  }
   window.dispatchEvent(new CustomEvent("dm:cache-synced"));
 }
 

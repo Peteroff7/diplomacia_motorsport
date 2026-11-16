@@ -31,17 +31,30 @@ async function fetchSponsorsFromDb(): Promise<SponsorBanner[]> {
   }
 }
 
+const SPONSORS_CACHE_TTL_MS = 60_000;
+
 const getSponsorsCachedInRender = rscCache(async (): Promise<SponsorBanner[]> => {
-  return getOrSetCache("sponsors:global", 120_000, ["sponsors"], fetchSponsorsFromDb);
+  return getOrSetCache(
+    "sponsors:global",
+    SPONSORS_CACHE_TTL_MS,
+    ["sponsors"],
+    fetchSponsorsFromDb,
+    { allowServerlessTtl: true }
+  );
 });
 
 export async function getSponsors(options?: {
   fresh?: boolean;
+  slot?: SponsorSlot;
 }): Promise<SponsorBanner[]> {
-  if (options?.fresh) {
-    return fetchSponsorsFromDb();
+  const allSponsors = options?.fresh
+    ? await fetchSponsorsFromDb()
+    : await getSponsorsCachedInRender();
+
+  if (options?.slot) {
+    return allSponsors.filter((s) => s.slot === options.slot);
   }
-  return getSponsorsCachedInRender();
+  return allSponsors;
 }
 
 export async function saveSponsors(
@@ -69,5 +82,5 @@ export async function saveSponsors(
     },
   });
   invalidateCacheTags(["sponsors"]);
-  setCacheValue("sponsors:global", sponsors, 120_000, ["sponsors"]);
+  setCacheValue("sponsors:global", sponsors, SPONSORS_CACHE_TTL_MS, ["sponsors"]);
 }
