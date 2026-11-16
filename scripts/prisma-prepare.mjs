@@ -52,19 +52,29 @@ try {
 
 if (shouldDeployPush && dbUrl.startsWith("postgres")) {
   const migrationsDir = path.join(prismaDir, "migrations");
-  if (fs.existsSync(migrationsDir) && fs.readdirSync(migrationsDir).length > 0) {
+  try {
+    if (fs.existsSync(migrationsDir) && fs.readdirSync(migrationsDir).length > 0) {
+      console.log(
+        "🚀 [Prisma Deploy] Aplicando migrations controladas no PostgreSQL (prisma migrate deploy)..."
+      );
+      execSync("npx prisma migrate deploy", { stdio: "inherit" });
+    } else {
+      console.log(
+        "🚀 [Prisma Deploy] Sincronizando schema de forma segura (sem perda de dados) no PostgreSQL (prisma db push --skip-generate)..."
+      );
+      execSync("npx prisma db push --skip-generate", { stdio: "inherit" });
+    }
     console.log(
-      "🚀 [Prisma Deploy] Aplicando migrations controladas no Neon PostgreSQL (prisma migrate deploy)..."
+      "🌱 [Prisma Deploy] Verificando seed inicial da temporada..."
     );
-    execSync("npx prisma migrate deploy", { stdio: "inherit" });
-  } else {
-    console.log(
-      "🚀 [Prisma Deploy] Sincronizando schema de forma segura (sem perda de dados) no Neon PostgreSQL (prisma db push --skip-generate)..."
-    );
-    execSync("npx prisma db push --skip-generate", { stdio: "inherit" });
+    execSync("npx tsx prisma/seed.ts", { stdio: "inherit" });
+  } catch (err) {
+    if (dbUrl.includes(".railway.internal") || process.env.RAILWAY_ENVIRONMENT) {
+      console.warn(
+        "⚠️ [Prisma Deploy] Rede privada (.railway.internal) não acessível nesta fase (normal durante o build no Railway). A sincronização ocorrerá no startup do container."
+      );
+    } else {
+      throw err;
+    }
   }
-  console.log(
-    "🌱 [Prisma Deploy] Verificando seed inicial da temporada no Neon..."
-  );
-  execSync("npx tsx prisma/seed.ts", { stdio: "inherit" });
 }
