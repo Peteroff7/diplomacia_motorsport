@@ -30,6 +30,7 @@ const ADMIN_ONLY_ACTIONS = [
   "ADJUST_DRIVER_POINTS",
   "SET_USER_ROLE",
   "CREATE_EDITOR_ACCOUNT",
+  "RESET_USER_PASSWORD",
 ];
 
 export async function POST(req: NextRequest) {
@@ -99,6 +100,84 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({
         success: true,
         user: { id: updatedUser.id, name: updatedUser.name, role: updatedUser.role },
+      });
+    }
+
+    // 0.1. RECUPERAÇÃO E REDEFINIÇÃO DE SENHAS DE USUÁRIOS — Exclusivo do ADMIN
+    if (action === "RESET_USER_PASSWORD") {
+      const { userId, newPassword, reason } = body;
+      if (!userId) {
+        return NextResponse.json(
+          { error: "Informe o ID do usuário para redefinição de senha." },
+          { status: 400 }
+        );
+      }
+
+      const cleanPassword = String(newPassword || "").trim();
+      if (cleanPassword.length < 4) {
+        return NextResponse.json(
+          { error: "A nova senha deve possuir pelo menos 4 caracteres." },
+          { status: 400 }
+        );
+      }
+
+      const targetUser = await prisma.user.findUnique({
+        where: { id: String(userId) },
+        select: {
+          id: true,
+          name: true,
+          email: true,
+          role: true,
+          passwordHash: true,
+        },
+      });
+
+      if (!targetUser) {
+        return NextResponse.json(
+          { error: "Usuário não encontrado no banco de dados." },
+          { status: 404 }
+        );
+      }
+
+      if (targetUser.role === "ADMIN") {
+        return NextResponse.json(
+          {
+            error:
+              "A senha do administrador geral é protegida por variáveis de ambiente do servidor e não pode ser alterada aqui.",
+          },
+          { status: 403 }
+        );
+      }
+
+      const updatedUser = await prisma.user.update({
+        where: { id: targetUser.id },
+        data: { passwordHash: cleanPassword },
+      });
+
+      await prisma.auditLog.create({
+        data: {
+          adminId,
+          actionType: "USER_PASSWORD_RESET",
+          targetEntity: "User",
+          targetId: targetUser.id,
+          summary: `Senha do jogador '${targetUser.name}' (${targetUser.email}) redefinida pelo Administrador.`,
+          reason: reason ? String(reason).trim() : "Recuperação de senha solicitada pelo usuário.",
+          previousState: JSON.stringify({ hasPassword: Boolean(targetUser.passwordHash) }),
+          newState: JSON.stringify({ passwordUpdated: true }),
+        },
+      });
+
+      invalidateAllServerCache();
+
+      return NextResponse.json({
+        success: true,
+        message: `Senha de ${targetUser.name} redefinida com sucesso.`,
+        user: {
+          id: updatedUser.id,
+          name: updatedUser.name,
+          email: updatedUser.email,
+        },
+        newPassword: cleanPassword,
       });
     }
 

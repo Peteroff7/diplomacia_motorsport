@@ -43,6 +43,13 @@ import {
   ExternalLink,
   Award,
   Users,
+  KeyRound,
+  Eye,
+  EyeOff,
+  Copy,
+  Search,
+  Lock,
+  RefreshCw,
 } from "lucide-react";
 
 interface AdminTeamRequestRow {
@@ -115,8 +122,10 @@ interface AdminUserRow {
   name: string;
   email?: string;
   role: string;
+  password?: string | null;
   driverId?: string | null;
   driverName?: string | null;
+  teamName?: string | null;
 }
 
 interface AdminClientProps {
@@ -163,6 +172,89 @@ export function AdminClient({
   const [editorNameInput, setEditorNameInput] = useState("");
   const [editorLoginInput, setEditorLoginInput] = useState("");
   const [editorPasswordInput, setEditorPasswordInput] = useState("");
+
+  // Estado de Recuperação e Redefinição de Senhas de Jogadores (Exclusivo Admin)
+  const [userSearchQuery, setUserSearchQuery] = useState("");
+  const [revealedPasswords, setRevealedPasswords] = useState<Record<string, boolean>>({});
+  const [resettingUserId, setResettingUserId] = useState<string | null>(null);
+  const [resetPasswordInput, setResetPasswordInput] = useState("");
+  const [resetPasswordReason, setResetPasswordReason] = useState("");
+  const [copiedKey, setCopiedKey] = useState<string | null>(null);
+  const [lastResetFeedback, setLastResetFeedback] = useState<{
+    userName: string;
+    login: string;
+    newPass: string;
+  } | null>(null);
+
+  function generateRandomPassword() {
+    const chars = "abcdefghjkmnpqrstuvwxyz23456789";
+    let rand = "";
+    for (let i = 0; i < 6; i++) {
+      rand += chars.charAt(Math.floor(Math.random() * chars.length));
+    }
+    return `dpm-${rand}`;
+  }
+
+  function handleStartPasswordReset(user: AdminUserRow) {
+    if (resettingUserId === user.id) {
+      setResettingUserId(null);
+      return;
+    }
+    setResettingUserId(user.id);
+    setResetPasswordInput(generateRandomPassword());
+    setResetPasswordReason("Recuperação de senha solicitada pelo jogador");
+  }
+
+  async function copyText(text: string, key: string) {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedKey(key);
+      setTimeout(() => setCopiedKey(null), 2500);
+    } catch {
+      // ignore
+    }
+  }
+
+  async function handleConfirmPasswordReset(e: React.FormEvent, targetUser: AdminUserRow) {
+    e.preventDefault();
+    const cleanPass = resetPasswordInput.trim();
+    if (cleanPass.length < 4) {
+      setError("A senha deve possuir pelo menos 4 caracteres.");
+      return;
+    }
+
+    setLoading(true);
+    setError("");
+    setSuccess("");
+    try {
+      const res = await fetch("/api/admin", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "RESET_USER_PASSWORD",
+          userId: targetUser.id,
+          newPassword: cleanPass,
+          reason: resetPasswordReason.trim() || undefined,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setError(data.error || "Erro ao redefinir senha do usuário.");
+      } else {
+        setSuccess(`Senha de ${targetUser.name} redefinida com sucesso para '${cleanPass}'!`);
+        setLastResetFeedback({
+          userName: targetUser.name,
+          login: targetUser.email || targetUser.name,
+          newPass: cleanPass,
+        });
+        setResettingUserId(null);
+        await invalidatePersistentCache();
+        router.refresh();
+      }
+    } finally {
+      setLoading(false);
+    }
+  }
 
   // Estado de Justificativa de Rejeição de Escuderia
   const [rejectingTeamId, setRejectingTeamId] = useState<string | null>(null);
@@ -2791,27 +2883,79 @@ export function AdminClient({
         </form>
       </section>
 
-      {/* Gerenciamento de Editores (Rule de Editor) — Exclusivo ADMIN */}
+      {/* 3. Gerenciamento de Usuários, Recuperação de Senhas & Rule de Editor (Exclusivo ADMIN) */}
       {isAdmin && (
-        <section className="rounded-2xl border border-motorsport-border bg-motorsport-surface p-6">
-          <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+        <section className="rounded-2xl border border-motorsport-border bg-motorsport-surface p-6 space-y-6">
+          <div className="flex flex-col gap-1 border-b border-motorsport-border/70 pb-4 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex items-center gap-2">
-              <Shield className="h-5 w-5 text-purple-400" />
+              <KeyRound className="h-5 w-5 text-amber-400" />
               <h2 className="font-display text-base font-bold uppercase text-white">
-                Gerenciamento de Permissões — Rule de Editor
+                Contas de Usuários, Recuperação de Senhas & Cargos
               </h2>
             </div>
             <span className="text-[11px] text-slate-400">
-              Editores podem alterar capas de pistas, patrocinadores, calendário e comunicados (sem acesso a XP/Dinheiro, aprovação/exclusão de equipes ou AuditLog).
+              Recupere e redefina senhas esquecidas de jogadores, consulte credenciais e configure permissões de Editor.
             </span>
           </div>
 
+          {/* Feedback de Senha Redefinida com Copiar para WhatsApp */}
+          {lastResetFeedback && (
+            <div className="rounded-xl border border-emerald-500/40 bg-emerald-950/30 p-4 text-xs">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-2.5">
+                  <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">
+                    <Check className="h-4 w-4" />
+                  </div>
+                  <div>
+                    <p className="font-bold text-white text-sm">
+                      Senha de {lastResetFeedback.userName} redefinida com sucesso!
+                    </p>
+                    <p className="text-slate-300 mt-0.5">
+                      Login: <strong className="text-white font-mono">{lastResetFeedback.login}</strong> • Nova Senha:{" "}
+                      <span className="font-mono bg-black/70 border border-amber-500/40 px-2 py-0.5 rounded text-amber-300 font-bold">
+                        {lastResetFeedback.newPass}
+                      </span>
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      copyText(
+                        `Olá ${lastResetFeedback.userName}! Sua senha no Diplomacia Motorsport foi redefinida para:\n\nLogin: ${lastResetFeedback.login}\nSenha: ${lastResetFeedback.newPass}\n\nAcesse: https://diplomaciamotorsport.up.railway.app/login`,
+                        "whatsapp-msg"
+                      )
+                    }
+                    className="flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3.5 py-2 font-bold uppercase text-white hover:bg-emerald-500 transition shadow-sm"
+                  >
+                    <Copy className="h-3.5 w-3.5" />
+                    {copiedKey === "whatsapp-msg" ? "Mensagem Copiada!" : "Copiar Msg para Jogador"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setLastResetFeedback(null)}
+                    className="rounded-lg border border-slate-700 px-2.5 py-2 text-slate-400 hover:text-white text-xs"
+                  >
+                    Fechar
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Grid: Criar Editor (coluna 5) + Instruções Rápidas (coluna 7) */}
           <div className="grid gap-6 lg:grid-cols-12">
             {/* Criar / Configurar Conta de Editor */}
             <div className="lg:col-span-5 rounded-xl border border-motorsport-border bg-[#0B0E17] p-5">
-              <h3 className="mb-3 font-display text-xs font-bold uppercase tracking-wider text-purple-400">
-                Criar ou Configurar Credencial de Editor
+              <h3 className="mb-2 font-display text-xs font-bold uppercase tracking-wider text-purple-400 flex items-center gap-1.5">
+                <Shield className="h-4 w-4" />
+                Criar ou Configurar Conta de Editor
               </h3>
+              <p className="text-[11px] text-slate-400 mb-3">
+                Cria uma credencial que tem acesso a fotos de pistas, patrocinadores e notícias em /admin.
+              </p>
               <form
                 onSubmit={(e) => {
                   e.preventDefault();
@@ -2880,68 +3024,286 @@ export function AdminClient({
               </form>
             </div>
 
-            {/* Lista de Usuários para Alternar Rule PLAYER <-> EDITOR */}
-            <div className="lg:col-span-7 rounded-xl border border-motorsport-border bg-[#0B0E17] p-5">
-              <h3 className="mb-3 font-display text-xs font-bold uppercase tracking-wider text-white">
-                Usuários Cadastrados — Alternar Rule de Editor
-              </h3>
-              {users.length === 0 ? (
-                <p className="text-xs text-slate-400">
-                  Nenhum usuário cadastrado até o momento.
+            {/* Dica / Info Box sobre Segurança */}
+            <div className="lg:col-span-7 flex flex-col justify-between rounded-xl border border-motorsport-border bg-[#0B0E17] p-5">
+              <div>
+                <h3 className="mb-2 font-display text-xs font-bold uppercase tracking-wider text-amber-400 flex items-center gap-1.5">
+                  <Info className="h-4 w-4" />
+                  Como Funciona a Recuperação de Senhas
+                </h3>
+                <p className="text-xs text-slate-300 leading-relaxed">
+                  Pilotos ou chefes de equipe que esqueceram a senha podem solicitar uma redefinição diretamente a você.
                 </p>
-              ) : (
-                <div className="max-h-[260px] space-y-2 overflow-y-auto pr-1 text-xs">
-                  {users.map((u) => {
+                <ul className="mt-3 space-y-2 text-xs text-slate-400">
+                  <li className="flex items-start gap-2">
+                    <span className="text-amber-400 font-bold">•</span>
+                    <span><strong>Visualizar Senha Atual:</strong> Você pode clicar no ícone do olho na lista abaixo para conferir qual senha estava cadastrada para aquele usuário.</span>
+                  </li>
+                  <li className="flex items-start gap-2">
+                    <span className="text-amber-400 font-bold">•</span>
+                    <span><strong>Redefinir Senha:</strong> Clique em <span className="text-amber-300 font-semibold">Redefinir Senha</span> para gerar uma senha aleatória instantânea (ou digitar uma customizada) e salvar no banco de dados.</span>
+                  </li>
+                  <li className="flex items-start gap-2">
+                    <span className="text-amber-400 font-bold">•</span>
+                    <span><strong>Histórico Auditado:</strong> Toda redefinição de senha gera um registro imutável no AuditLog para total transparência.</span>
+                  </li>
+                </ul>
+              </div>
+
+              <div className="mt-4 rounded-lg border border-slate-800 bg-[#08090E] p-3 text-[11px] text-slate-400">
+                Total de jogadores cadastrados no banco: <strong className="text-white">{users.length}</strong>
+              </div>
+            </div>
+          </div>
+
+          {/* Painel Completo de Usuários Cadastrados */}
+          <div className="rounded-xl border border-motorsport-border bg-[#0B0E17] p-5">
+            <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <div>
+                <h3 className="font-display text-sm font-bold uppercase tracking-wider text-white flex items-center gap-2">
+                  <Users className="h-4 w-4 text-emerald-400" />
+                  Gerenciamento de Jogadores Cadastrados
+                </h3>
+                <p className="text-xs text-slate-400">
+                  {users.length} contas registradas • Consulte logins, senhas e redefina acessos
+                </p>
+              </div>
+
+              {/* Barra de Busca */}
+              <div className="relative w-full sm:w-72">
+                <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
+                <input
+                  type="text"
+                  value={userSearchQuery}
+                  onChange={(e) => setUserSearchQuery(e.target.value)}
+                  placeholder="Filtrar por nome, login, equipe..."
+                  className="w-full rounded-lg border border-motorsport-border bg-[#08090E] pl-9 pr-3 py-1.5 text-xs text-white placeholder-slate-500 focus:border-amber-500 focus:outline-none"
+                />
+              </div>
+            </div>
+
+            {users.length === 0 ? (
+              <p className="text-xs text-slate-400">Nenhum usuário cadastrado até o momento.</p>
+            ) : (
+              <div className="max-h-[500px] space-y-2.5 overflow-y-auto pr-1 text-xs">
+                {users
+                  .filter((u) => {
+                    if (!userSearchQuery.trim()) return true;
+                    const q = userSearchQuery.toLowerCase();
+                    return (
+                      u.name.toLowerCase().includes(q) ||
+                      (u.email && u.email.toLowerCase().includes(q)) ||
+                      (u.driverName && u.driverName.toLowerCase().includes(q)) ||
+                      (u.teamName && u.teamName.toLowerCase().includes(q))
+                    );
+                  })
+                  .map((u) => {
                     const isEditor = u.role === "EDITOR";
+                    const isResetting = resettingUserId === u.id;
+                    const isRevealed = Boolean(revealedPasswords[u.id]);
+
                     return (
                       <div
                         key={u.id}
-                        className="flex items-center justify-between gap-3 rounded-xl border border-motorsport-border bg-[#08090E] px-3.5 py-2.5"
+                        className={`rounded-xl border transition p-3.5 ${
+                          isResetting
+                            ? "border-amber-500/60 bg-[#0E1017] shadow-lg shadow-amber-950/20"
+                            : "border-motorsport-border bg-[#08090E] hover:border-slate-600"
+                        }`}
                       >
-                        <div className="flex items-center gap-2.5">
-                          <span className="font-semibold text-white">
-                            {u.name}
-                          </span>
-                          <span
-                            className={`rounded px-2 py-0.5 text-[10px] font-bold uppercase ${
-                              isEditor
-                                ? "border border-purple-500/40 bg-purple-500/20 text-purple-300"
-                                : "bg-slate-800 text-slate-400"
-                            }`}
-                          >
-                            {u.role}
-                          </span>
+                        <div className="flex flex-wrap items-center justify-between gap-3">
+                          {/* Info Principal */}
+                          <div className="min-w-0 flex-1">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="font-bold text-sm text-white">{u.name}</span>
+                              <span
+                                className={`rounded px-2 py-0.5 text-[10px] font-bold uppercase ${
+                                  isEditor
+                                    ? "border border-purple-500/40 bg-purple-500/20 text-purple-300"
+                                    : "bg-slate-800 text-slate-400"
+                                }`}
+                              >
+                                {u.role}
+                              </span>
+                              {u.driverName && (
+                                <span className="rounded bg-red-950/40 border border-red-500/30 px-2 py-0.5 text-[10px] font-bold text-red-300">
+                                  🏎️ {u.driverName}
+                                </span>
+                              )}
+                              {u.teamName && (
+                                <span className="rounded bg-blue-950/40 border border-blue-500/30 px-2 py-0.5 text-[10px] font-bold text-blue-300">
+                                  🏢 {u.teamName}
+                                </span>
+                              )}
+                            </div>
+
+                            <div className="mt-1.5 flex flex-wrap items-center gap-3 text-xs text-slate-400">
+                              <span>
+                                Login: <strong className="text-slate-200 font-mono">{u.email || "Sem email"}</strong>
+                              </span>
+                              <span>•</span>
+                              <div className="flex items-center gap-1.5">
+                                <span>Senha atual:</span>
+                                {isRevealed ? (
+                                  <span className="rounded bg-black/70 px-2 py-0.5 font-mono text-[11px] font-bold text-amber-300 border border-amber-500/30">
+                                    {u.password || "Sem senha cadastrada"}
+                                  </span>
+                                ) : (
+                                  <span className="tracking-widest font-mono text-slate-500 text-xs">••••••••</span>
+                                )}
+                                <button
+                                  type="button"
+                                  title={isRevealed ? "Ocultar senha" : "Ver senha atual"}
+                                  onClick={() =>
+                                    setRevealedPasswords((prev) => ({
+                                      ...prev,
+                                      [u.id]: !prev[u.id],
+                                    }))
+                                  }
+                                  className="p-1 rounded text-slate-400 hover:text-white transition"
+                                >
+                                  {isRevealed ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+                                </button>
+                                {u.password && (
+                                  <button
+                                    type="button"
+                                    title="Copiar senha atual"
+                                    onClick={() => copyText(u.password!, `pass-${u.id}`)}
+                                    className="p-1 rounded text-slate-400 hover:text-amber-400 transition"
+                                  >
+                                    {copiedKey === `pass-${u.id}` ? (
+                                      <Check className="h-3.5 w-3.5 text-emerald-400" />
+                                    ) : (
+                                      <Copy className="h-3.5 w-3.5" />
+                                    )}
+                                  </button>
+                                )}
+                              </div>
+                            </div>
+                          </div>
+
+                          {/* Botões de Ação */}
+                          <div className="flex items-center gap-2">
+                            <button
+                              type="button"
+                              disabled={loading}
+                              onClick={() => handleStartPasswordReset(u)}
+                              className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold uppercase transition ${
+                                isResetting
+                                  ? "bg-amber-500 text-black font-extrabold"
+                                  : "border border-amber-500/40 bg-amber-500/15 text-amber-300 hover:bg-amber-500/25"
+                              }`}
+                            >
+                              <KeyRound className="h-3.5 w-3.5" />
+                              {isResetting ? "Fechar" : "Redefinir Senha"}
+                            </button>
+
+                            <button
+                              type="button"
+                              disabled={loading}
+                              onClick={() =>
+                                callAdminApi(
+                                  {
+                                    action: "SET_USER_ROLE",
+                                    userId: u.id,
+                                    role: isEditor ? "PLAYER" : "EDITOR",
+                                  },
+                                  isEditor
+                                    ? `Permissão de Editor removida de ${u.name}.`
+                                    : `${u.name} agora possui a rule de EDITOR!`
+                                )
+                              }
+                              className={`rounded-lg px-2.5 py-1.5 text-[11px] font-bold uppercase transition ${
+                                isEditor
+                                  ? "border border-red-500/40 bg-red-500/15 text-red-300 hover:bg-red-500/25"
+                                  : "border border-purple-500/40 bg-purple-500/15 text-purple-300 hover:bg-purple-500/25"
+                              }`}
+                            >
+                              {isEditor ? "Remover Editor" : "Tornar Editor"}
+                            </button>
+                          </div>
                         </div>
 
-                        <button
-                          type="button"
-                          disabled={loading}
-                          onClick={() =>
-                            callAdminApi(
-                              {
-                                action: "SET_USER_ROLE",
-                                userId: u.id,
-                                role: isEditor ? "PLAYER" : "EDITOR",
-                              },
-                              isEditor
-                                ? `Permissão de Editor removida de ${u.name}.`
-                                : `${u.name} agora possui a rule de EDITOR!`
-                            )
-                          }
-                          className={`rounded-lg px-3 py-1.5 text-[11px] font-bold uppercase transition ${
-                            isEditor
-                              ? "border border-red-500/40 bg-red-500/15 text-red-300 hover:bg-red-500/25"
-                              : "border border-purple-500/40 bg-purple-500/15 text-purple-300 hover:bg-purple-500/25"
-                          }`}
-                        >
-                          {isEditor ? "Remover Rule Editor" : "Tornar Editor"}
-                        </button>
+                        {/* Formulário de Redefinição Inline */}
+                        {isResetting && (
+                          <form
+                            onSubmit={(e) => handleConfirmPasswordReset(e, u)}
+                            className="mt-3.5 rounded-lg border border-amber-500/40 bg-amber-500/5 p-3.5 text-xs space-y-3"
+                          >
+                            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-amber-500/20 pb-2">
+                              <span className="font-bold uppercase tracking-wider text-amber-300 flex items-center gap-1.5">
+                                <Lock className="h-3.5 w-3.5" />
+                                Redefinir Senha de {u.name}
+                              </span>
+                              <span className="text-[11px] text-slate-400">
+                                Login do Jogador: <strong className="text-white font-mono">{u.email}</strong>
+                              </span>
+                            </div>
+
+                            <div className="grid gap-3 sm:grid-cols-12 items-end">
+                              <div className="sm:col-span-6">
+                                <label className="block mb-1 font-semibold text-slate-300">
+                                  Nova Senha (mín. 4 caracteres)
+                                </label>
+                                <div className="flex gap-2">
+                                  <input
+                                    type="text"
+                                    required
+                                    minLength={4}
+                                    value={resetPasswordInput}
+                                    onChange={(e) => setResetPasswordInput(e.target.value)}
+                                    placeholder="Digite ou gere uma senha..."
+                                    className="flex-1 rounded-lg border border-amber-500/40 bg-[#08090E] px-3 py-1.5 font-mono text-xs text-white focus:border-amber-400 focus:outline-none"
+                                  />
+                                  <button
+                                    type="button"
+                                    title="Gerar nova senha aleatória"
+                                    onClick={() => setResetPasswordInput(generateRandomPassword())}
+                                    className="flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-800 px-2.5 py-1.5 text-slate-300 hover:text-white hover:bg-slate-700 text-[11px] font-semibold transition"
+                                  >
+                                    <RefreshCw className="h-3 w-3" />
+                                    Gerar
+                                  </button>
+                                </div>
+                              </div>
+
+                              <div className="sm:col-span-6">
+                                <label className="block mb-1 font-semibold text-slate-300">
+                                  Motivo (para histórico do AuditLog)
+                                </label>
+                                <input
+                                  type="text"
+                                  value={resetPasswordReason}
+                                  onChange={(e) => setResetPasswordReason(e.target.value)}
+                                  placeholder="Ex: Jogador esqueceu a senha e solicitou reset..."
+                                  className="w-full rounded-lg border border-slate-700 bg-[#08090E] px-3 py-1.5 text-xs text-white focus:border-slate-500 focus:outline-none"
+                                />
+                              </div>
+                            </div>
+
+                            <div className="flex items-center justify-end gap-2 pt-2 border-t border-amber-500/20">
+                              <button
+                                type="button"
+                                onClick={() => setResettingUserId(null)}
+                                className="rounded-lg border border-slate-700 px-3 py-1.5 text-xs font-semibold text-slate-300 hover:bg-slate-800 transition"
+                              >
+                                Cancelar
+                              </button>
+                              <button
+                                type="submit"
+                                disabled={loading}
+                                className="rounded-lg bg-amber-500 px-4 py-1.5 text-xs font-bold uppercase text-black hover:bg-amber-400 transition disabled:opacity-50 shadow-sm"
+                              >
+                                {loading ? "Salvando..." : "Confirmar Nova Senha"}
+                              </button>
+                            </div>
+                          </form>
+                        )}
                       </div>
                     );
                   })}
-                </div>
-              )}
-            </div>
+              </div>
+            )}
           </div>
         </section>
       )}

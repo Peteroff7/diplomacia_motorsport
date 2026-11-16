@@ -91,7 +91,9 @@ export default async function AdminPage() {
               name: true,
               email: true,
               role: true,
+              passwordHash: true,
               driver: { select: { id: true, name: true, number: true } },
+              ownedTeam: { select: { id: true, name: true, shortName: true } },
             },
             orderBy: { name: "asc" },
           })
@@ -171,8 +173,10 @@ export default async function AdminPage() {
         name: u.name,
         email: u.email,
         role: u.role,
+        password: u.passwordHash,
         driverId: u.driver?.id,
         driverName: u.driver ? `#${u.driver.number} ${u.driver.name}` : undefined,
+        teamName: u.ownedTeam ? `${u.ownedTeam.name} (${u.ownedTeam.shortName})` : undefined,
       }))}
       auditLogs={
         isAdmin
