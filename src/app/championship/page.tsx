@@ -23,9 +23,14 @@ export default async function ChampionshipPage() {
         const [driverStandings, constructorStandings, circuitsWithRecords] =
           await Promise.all([
             prisma.championshipStanding.findMany({
-              where: activeSeason
-                ? { seasonId: activeSeason.id, type: "DRIVER" }
-                : { type: "DRIVER" },
+              where: {
+                ...(activeSeason ? { seasonId: activeSeason.id } : {}),
+                type: "DRIVER",
+                driver: {
+                  teamId: { not: null },
+                  team: { status: "APPROVED" },
+                },
+              },
               include: {
                 driver: {
                   include: {

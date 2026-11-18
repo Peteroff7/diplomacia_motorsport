@@ -75,9 +75,14 @@ export default async function HomePage() {
           orderBy: { roundNumber: "asc" },
         }),
         prisma.championshipStanding.findMany({
-          where: activeSeason
-            ? { seasonId: activeSeason.id, type: "DRIVER" }
-            : { type: "DRIVER" },
+          where: {
+            ...(activeSeason ? { seasonId: activeSeason.id } : {}),
+            type: "DRIVER",
+            driver: {
+              teamId: { not: null },
+              team: { status: "APPROVED" },
+            },
+          },
           select: {
             id: true,
             driverId: true,

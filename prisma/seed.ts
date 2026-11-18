@@ -286,6 +286,18 @@ async function main() {
         create: c,
       });
     }
+    // Remove pilotos não vinculados a escuderias aprovadas da tabela de classificação
+    await prisma.championshipStanding.deleteMany({
+      where: {
+        type: "DRIVER",
+        driver: {
+          OR: [
+            { teamId: null },
+            { team: { status: { not: "APPROVED" } } },
+          ],
+        },
+      },
+    });
     console.log("✅ Dados da temporada preservados com sucesso!");
     return;
   }

@@ -78,13 +78,24 @@ export function ChampionshipCatalogClient({
   ]);
 
   const driverStandings = useMemo(() => {
-    if (isReady && cachedStandings.length > 0) {
-      const filtered = cachedStandings.filter((s) => s.type === "DRIVER");
-      if (filtered.length > 0) {
-        return filtered.sort((a, b) => a.position - b.position);
-      }
-    }
-    return initialDriverStandings;
+    const list =
+      isReady && cachedStandings.length > 0
+        ? cachedStandings.filter((s) => s.type === "DRIVER")
+        : initialDriverStandings;
+
+    // Apenas pilotos vinculados a escuderias aprovadas devem figurar no Campeonato de Pilotos
+    return list
+      .filter((st: any) => Boolean(st.driver?.team && st.driver.team.status === "APPROVED"))
+      .sort((a: any, b: any) => {
+        if (b.points !== a.points) return b.points - a.points;
+        if (b.wins !== a.wins) return b.wins - a.wins;
+        if (b.podiums !== a.podiums) return b.podiums - a.podiums;
+        return a.position - b.position;
+      })
+      .map((st: any, idx: number) => ({
+        ...st,
+        displayPosition: idx + 1,
+      }));
   }, [isReady, cachedStandings, initialDriverStandings]);
 
   const constructorStandings = useMemo(() => {
@@ -180,7 +191,7 @@ export function ChampionshipCatalogClient({
                       className="transition hover:bg-slate-800/40"
                     >
                       <td className="py-3 pl-3 font-display font-black text-white">
-                        {st.position}º
+                        {st.displayPosition ?? st.position}º
                       </td>
                       <td className="py-3">
                         <Link
@@ -288,7 +299,7 @@ export function ChampionshipCatalogClient({
                       className="transition hover:bg-slate-800/40"
                     >
                       <td className="py-3 pl-3 font-display font-black text-white">
-                        {st.position}º
+                        {st.displayPosition ?? st.position}º
                       </td>
                       <td className="py-3">
                         <Link

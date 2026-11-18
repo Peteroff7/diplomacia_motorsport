@@ -33,6 +33,10 @@ export async function recalculateSeasonStandings(seasonId: string) {
       },
     }),
     prisma.driver.findMany({
+      where: {
+        teamId: { not: null },
+        team: { status: "APPROVED" },
+      },
       select: {
         id: true,
         teamId: true,

@@ -184,6 +184,16 @@ async function querySyncData(sinceDate: Date | null) {
       where: {
         ...(activeSeason ? { seasonId: activeSeason.id } : {}),
         ...(sinceDate ? { updatedAt: { gt: sinceDate } } : {}),
+        OR: [
+          { type: "CONSTRUCTOR" },
+          {
+            type: "DRIVER",
+            driver: {
+              teamId: { not: null },
+              team: { status: "APPROVED" },
+            },
+          },
+        ],
       },
       select: {
         id: true,

@@ -28,9 +28,14 @@ export async function GET(req: NextRequest) {
         async () => {
           const [drivers, constructors] = await Promise.all([
             prisma.championshipStanding.findMany({
-              where: activeSeason
-                ? { seasonId: activeSeason.id, type: "DRIVER" }
-                : { type: "DRIVER" },
+              where: {
+                ...(activeSeason ? { seasonId: activeSeason.id } : {}),
+                type: "DRIVER",
+                driver: {
+                  teamId: { not: null },
+                  team: { status: "APPROVED" },
+                },
+              },
               include: {
                 driver: {
                   include: {
