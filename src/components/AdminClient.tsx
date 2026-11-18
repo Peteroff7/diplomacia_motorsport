@@ -1420,12 +1420,33 @@ export function AdminClient({
                           <>
                             {r.status !== "HOMOLOGATED" && (
                               <button
-                                onClick={() =>
+                                onClick={() => {
+                                  const isEarlier =
+                                    r.scheduledAt &&
+                                    new Date(r.scheduledAt).getTime() > Date.now();
+                                  let forceEarlier = false;
+                                  if (isEarlier) {
+                                    const formatted = new Date(
+                                      r.scheduledAt
+                                    ).toLocaleString("pt-BR", {
+                                      dateStyle: "short",
+                                      timeStyle: "short",
+                                    });
+                                    const confirmed = window.confirm(
+                                      `ATENÇÃO: A etapa ${r.name} está agendada para ${formatted}.\n\nDeseja realmente antecipar e processar a classificação oficial antes do horário previsto?`
+                                    );
+                                    if (!confirmed) return;
+                                    forceEarlier = true;
+                                  }
                                   callAdminApi(
-                                    { action: "PREPARE_QUALY", raceId: r.id },
+                                    {
+                                      action: "PREPARE_QUALY",
+                                      raceId: r.id,
+                                      forceEarlier,
+                                    },
                                     `Classificação processada para ${r.name}!`
-                                  )
-                                }
+                                  );
+                                }}
                                 disabled={loading}
                                 className="rounded-lg border border-amber-500/40 bg-amber-500/15 px-2.5 py-1 text-[11px] font-bold text-amber-300 hover:bg-amber-500/25"
                               >
@@ -1435,12 +1456,33 @@ export function AdminClient({
 
                             {r.status !== "HOMOLOGATED" && (
                               <button
-                                onClick={() =>
+                                onClick={() => {
+                                  const isEarlier =
+                                    r.scheduledAt &&
+                                    new Date(r.scheduledAt).getTime() > Date.now();
+                                  let forceEarlier = false;
+                                  if (isEarlier) {
+                                    const formatted = new Date(
+                                      r.scheduledAt
+                                    ).toLocaleString("pt-BR", {
+                                      dateStyle: "short",
+                                      timeStyle: "short",
+                                    });
+                                    const confirmed = window.confirm(
+                                      `ATENÇÃO: A corrida ${r.name} está agendada para ${formatted}.\n\nDeseja realmente antecipar e DISPARAR a largada antes do horário previsto?`
+                                    );
+                                    if (!confirmed) return;
+                                    forceEarlier = true;
+                                  }
                                   callAdminApi(
-                                    { action: "SIMULATE_RACE", raceId: r.id },
+                                    {
+                                      action: "SIMULATE_RACE",
+                                      raceId: r.id,
+                                      forceEarlier,
+                                    },
                                     `Corrida ${r.name} simulada com sucesso!`
-                                  )
-                                }
+                                  );
+                                }}
                                 disabled={loading}
                                 className="rounded-lg bg-motorsport-red px-2.5 py-1 text-[11px] font-bold text-white hover:bg-red-700"
                               >

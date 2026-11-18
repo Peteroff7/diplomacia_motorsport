@@ -165,14 +165,53 @@ async function buildSimulationInput(raceId: string): Promise<RaceSimulationInput
 }
 
 /** Etapa Administrativa 1: Preparar Classificação (Grid de Largada) */
-export async function prepareRaceQualifying(raceId: string, adminId: string) {
+export async function prepareRaceQualifying(
+  raceId: string,
+  adminId: string,
+  options?: { forceEarlier?: boolean }
+) {
   const race = await prisma.race.findUnique({
     where: { id: raceId },
-    select: { id: true, name: true, status: true },
+    select: {
+      id: true,
+      name: true,
+      status: true,
+      scheduledAt: true,
+      roundNumber: true,
+      seasonId: true,
+    },
   });
   if (!race) throw new Error("Corrida não encontrada.");
   if (race.status === "HOMOLOGATED") {
     throw new Error("Corrida já homologada não pode refazer a classificação.");
+  }
+
+  // Validação 1: A etapa anterior da temporada precisa estar homologada
+  if (race.roundNumber > 1) {
+    const previousRace = await prisma.race.findFirst({
+      where: {
+        seasonId: race.seasonId,
+        roundNumber: race.roundNumber - 1,
+      },
+      select: { id: true, name: true, status: true },
+    });
+    if (previousRace && previousRace.status !== "HOMOLOGATED") {
+      throw new Error(
+        `A etapa anterior (${previousRace.name}) ainda não foi homologada. Finalize e homologue a etapa anterior antes de iniciar os procedimentos oficiais desta prova.`
+      );
+    }
+  }
+
+  // Validação 2: Horário agendado
+  if (race.scheduledAt > new Date() && !options?.forceEarlier) {
+    const formatted = race.scheduledAt.toLocaleString("pt-BR", {
+      timeZone: "America/Sao_Paulo",
+      dateStyle: "short",
+      timeStyle: "short",
+    });
+    throw new Error(
+      `A classificação está agendada para ${formatted}. Não é permitido processar o grid antes da data e horário previstos sem autorização explícita de antecipação.`
+    );
   }
 
   const simInput = await buildSimulationInput(raceId);
@@ -193,18 +232,24 @@ export async function prepareRaceQualifying(raceId: string, adminId: string) {
         targetEntity: "Race",
         targetId: raceId,
         summary: `Classificação processada para ${race.name}. Pole: ${qualifying[0]?.driverName ?? "N/A"}.`,
-        reason: "Preparação oficial do grid de largada pela Direção de Prova.",
+        reason: options?.forceEarlier
+          ? "Preparação antecipada do grid de largada autorizada pela Direção de Prova."
+          : "Preparação oficial do grid de largada pela Direção de Prova.",
       },
     }),
   ]);
 
-  invalidateCacheTags(["races", "sync"]);
+  invalidateCacheTags(["races", "sync", "circuits", "standings"]);
 
   return qualifying;
 }
 
 /** Etapa Administrativa 2: Simular Corrida Volta a Volta no Servidor */
-export async function executeRaceSimulation(raceId: string, adminId: string) {
+export async function executeRaceSimulation(
+  raceId: string,
+  adminId: string,
+  options?: { forceEarlier?: boolean }
+) {
   const race = await prisma.race.findUnique({
     where: { id: raceId },
     select: {
@@ -212,12 +257,42 @@ export async function executeRaceSimulation(raceId: string, adminId: string) {
       name: true,
       status: true,
       seasonId: true,
+      roundNumber: true,
+      scheduledAt: true,
       qualyResultsJson: true,
     },
   });
   if (!race) throw new Error("Corrida não encontrada.");
   if (race.status === "HOMOLOGATED") {
     throw new Error("Esta corrida já foi homologada e seus resultados são imutáveis.");
+  }
+
+  // Validação 1: A etapa anterior da temporada precisa estar homologada
+  if (race.roundNumber > 1) {
+    const previousRace = await prisma.race.findFirst({
+      where: {
+        seasonId: race.seasonId,
+        roundNumber: race.roundNumber - 1,
+      },
+      select: { id: true, name: true, status: true },
+    });
+    if (previousRace && previousRace.status !== "HOMOLOGATED") {
+      throw new Error(
+        `A etapa anterior (${previousRace.name}) ainda não foi homologada. Finalize e homologue a etapa anterior antes de simular esta prova.`
+      );
+    }
+  }
+
+  // Validação 2: Horário agendado
+  if (race.scheduledAt > new Date() && !options?.forceEarlier) {
+    const formatted = race.scheduledAt.toLocaleString("pt-BR", {
+      timeZone: "America/Sao_Paulo",
+      dateStyle: "short",
+      timeStyle: "short",
+    });
+    throw new Error(
+      `A corrida está agendada para ${formatted}. Não é permitido disparar a prova antes da data e horário previstos sem autorização explícita de antecipação.`
+    );
   }
 
   const simInput = await buildSimulationInput(raceId);

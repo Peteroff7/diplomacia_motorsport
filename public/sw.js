@@ -1,14 +1,14 @@
 /**
  * Diplomacia Motorsport — Progressive Web App Service Worker
- * Versão: 1.0.0
+ * Versão: 1.1.0
  *
  * Estratégia de Cache Motorsport-Grade:
  * - Requisições de API (/api/*): STRICT NETWORK-ONLY (telemetria e tempos de volta 100% ao vivo).
- * - Chunks estáticos do Next.js (/_next/static/*): CACHE-FIRST (carregamento instantâneo < 100ms).
+ * - Chunks estáticos do Next.js (/_next/static/*), imagens e fontes: CACHE-FIRST (carregamento instantâneo < 100ms).
  * - Navegação HTML de páginas: NETWORK-FIRST com fallback offline para manter dados sempre atualizados.
  */
 
-const CACHE_NAME = "dpm-cache-v1.0.0";
+const CACHE_NAME = "dpm-cache-v1.1.0";
 
 const PRECACHE_ASSETS = [
   "/",
@@ -67,11 +67,14 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  // 2. Chunks estáticos do Next.js, fontes e ícones: CACHE-FIRST
+  // 2. Chunks estáticos do Next.js, fontes, imagens e ícones: CACHE-FIRST
   if (
     url.pathname.startsWith("/_next/static/") ||
     url.pathname.startsWith("/icons/") ||
     url.pathname.endsWith(".png") ||
+    url.pathname.endsWith(".jpg") ||
+    url.pathname.endsWith(".jpeg") ||
+    url.pathname.endsWith(".webp") ||
     url.pathname.endsWith(".svg") ||
     url.pathname.endsWith(".ico") ||
     url.pathname.endsWith(".woff2")
@@ -150,4 +153,3 @@ self.addEventListener("message", (event) => {
     self.skipWaiting();
   }
 });
-

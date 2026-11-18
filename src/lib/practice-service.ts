@@ -69,6 +69,47 @@ async function markPracticeRequestNotificationStatus(
   }
 }
 
+/**
+ * Validação mandatória: Os treinos livres de uma etapa só podem ser liberados
+ * se a etapa anterior da temporada já tiver sido oficialmente HOMOLOGADA.
+ */
+export async function ensurePreviousRaceHomologated(race: {
+  id: string;
+  seasonId: string;
+  roundNumber: number;
+  name: string;
+}) {
+  if (race.roundNumber <= 1) return;
+
+  const previousRace = await prisma.race.findFirst({
+    where: {
+      seasonId: race.seasonId,
+      roundNumber: race.roundNumber - 1,
+    },
+    select: {
+      id: true,
+      name: true,
+      roundNumber: true,
+      status: true,
+    },
+  });
+
+  if (!previousRace || previousRace.status !== "HOMOLOGATED") {
+    const prevStatusLabel =
+      previousRace?.status === "COMPLETED"
+        ? "Concluída (Aguardando Homologação)"
+        : previousRace?.status === "QUALIFYING_READY"
+        ? "Classificação em Andamento"
+        : previousRace?.status === "SCHEDULED"
+        ? "Agendada"
+        : previousRace?.status || "Pendente";
+
+    throw new Error(
+      `Os treinos livres para o ${race.name} estão bloqueados. Os treinos desta etapa só serão liberados após a homologação oficial da etapa anterior (${previousRace?.name || `Etapa #${race.roundNumber - 1}`} — Status atual: ${prevStatusLabel}).`
+    );
+  }
+}
+
 export async function requestPracticeSession(params: {
   userId: string;
   raceId: string;
@@ -123,6 +164,7 @@ export async function requestPracticeSession(params: {
       name: true,
       status: true,
       roundNumber: true,
+      seasonId: true,
     },
   });
 
@@ -135,6 +177,8 @@ export async function requestPracticeSession(params: {
       "Os treinos livres só podem ser realizados antes da abertura da classificação (qualify) da corrida."
     );
   }
+
+  await ensurePreviousRaceHomologated(race);
 
   const existingSessions = await prisma.driverPracticeSession.findMany({
     where: {
@@ -260,6 +304,8 @@ export async function respondPracticeSession(params: {
           id: true,
           name: true,
           status: true,
+          roundNumber: true,
+          seasonId: true,
         },
       },
     },
@@ -286,6 +332,8 @@ export async function respondPracticeSession(params: {
         "Não é possível aprovar o treino pois a classificação desta corrida já foi iniciada."
       );
     }
+
+    await ensurePreviousRaceHomologated(session.race);
 
     const result = await prisma.$transaction(async (tx) => {
       const budgetUpdate = await tx.team.updateMany({
@@ -436,6 +484,8 @@ export async function executePracticeSession(params: {
       "A janela de treinos foi encerrada porque a classificação desta etapa já começou."
     );
   }
+
+  await ensurePreviousRaceHomologated(session.race);
 
   if (!session.driver.attributes) {
     throw new Error("Atributos do piloto não encontrados.");

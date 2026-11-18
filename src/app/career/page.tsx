@@ -79,9 +79,9 @@ export default async function CareerPage() {
     return null;
   }
 
-  const nextScheduledRace = activeSeason
-    ? await prisma.race.findFirst({
-        where: { seasonId: activeSeason.id, status: "SCHEDULED" },
+  const allSeasonRaces = activeSeason
+    ? await prisma.race.findMany({
+        where: { seasonId: activeSeason.id },
         select: {
           id: true,
           name: true,
@@ -101,15 +101,42 @@ export default async function CareerPage() {
         },
         orderBy: { roundNumber: "asc" },
       })
-    : null;
+    : [];
+
+  // Encontra a etapa atual (a primeira da temporada que ainda NÃO foi homologada)
+  const currentStage =
+    allSeasonRaces.find((r) => r.status !== "HOMOLOGATED") || null;
+
+  // A etapa só aceita treinos livres se estiver em SCHEDULED (antes do qualify)
+  const isPracticeOpen = Boolean(
+    currentStage && currentStage.status === "SCHEDULED"
+  );
+
+  let lockReason: string | null = null;
+  if (currentStage && currentStage.status !== "SCHEDULED") {
+    const upcomingStage = allSeasonRaces.find(
+      (r) => r.roundNumber === currentStage.roundNumber + 1
+    );
+    if (currentStage.status === "QUALIFYING_READY") {
+      lockReason = `A etapa atual (${currentStage.name}) está em fase de Classificação. Os treinos livres da próxima etapa (${upcomingStage?.name || `Etapa #${currentStage.roundNumber + 1}`}) só serão liberados após a homologação oficial da corrida.`;
+    } else if (currentStage.status === "COMPLETED") {
+      lockReason = `A etapa atual (${currentStage.name}) foi concluída e aguarda homologação oficial da Direção de Prova. Os treinos da próxima etapa (${upcomingStage?.name || `Etapa #${currentStage.roundNumber + 1}`}) serão liberados assim que a prova for homologada.`;
+    } else if (currentStage.status === "SUSPENDED") {
+      lockReason = `A etapa atual (${currentStage.name}) está suspensa pela Direção de Prova.`;
+    } else {
+      lockReason = `Janela de treinos livres encerrada para esta etapa.`;
+    }
+  }
+
+  const activePracticeRace = currentStage;
 
   const [practiceSessions, raceResults, completedPracticeCount] =
     await Promise.all([
-      nextScheduledRace
+      activePracticeRace
         ? prisma.driverPracticeSession.findMany({
             where: {
               driverId: driver.id,
-              raceId: nextScheduledRace.id,
+              raceId: activePracticeRace.id,
             },
             orderBy: { requestedAt: "asc" },
           })
@@ -199,17 +226,20 @@ export default async function CareerPage() {
         }}
         maxAttrPointsPerDriver={activeSeason?.maxAttrPointsPerDriver ?? 15}
         nextScheduledRace={
-          nextScheduledRace
+          activePracticeRace
             ? {
-                id: nextScheduledRace.id,
-                name: nextScheduledRace.name,
-                roundNumber: nextScheduledRace.roundNumber,
-                weather: nextScheduledRace.weather,
-                scheduledAt: nextScheduledRace.scheduledAt.toISOString(),
-                circuitName: nextScheduledRace.circuit.name,
-                circuitCountry: nextScheduledRace.circuit.country,
-                circuitLengthKm: nextScheduledRace.circuit.lengthKm,
-                circuitLaps: nextScheduledRace.circuit.laps,
+                id: activePracticeRace.id,
+                name: activePracticeRace.name,
+                roundNumber: activePracticeRace.roundNumber,
+                weather: activePracticeRace.weather,
+                scheduledAt: activePracticeRace.scheduledAt.toISOString(),
+                circuitName: activePracticeRace.circuit.name,
+                circuitCountry: activePracticeRace.circuit.country,
+                circuitLengthKm: activePracticeRace.circuit.lengthKm,
+                circuitLaps: activePracticeRace.circuit.laps,
+                status: activePracticeRace.status,
+                isPracticeOpen,
+                lockReason,
               }
             : null
         }

@@ -55,6 +55,9 @@ export interface NextScheduledRaceDTO {
   circuitCountry: string;
   circuitLengthKm: number;
   circuitLaps: number;
+  status?: string;
+  isPracticeOpen?: boolean;
+  lockReason?: string | null;
 }
 
 interface PracticeCenterCardProps {
@@ -361,6 +364,17 @@ export function PracticeCenterCard({
         ) : !canParticipate ? (
           <div className="rounded-xl border border-motorsport-border/70 bg-[#0B0E17] p-4 text-xs text-slate-400">
             Apenas pilotos titulares vinculados a uma escuderia homologada podem solicitar treinos livres para a corrida.
+          </div>
+        ) : !nextScheduledRace.isPracticeOpen ? (
+          <div className="rounded-xl border border-amber-500/40 bg-amber-950/25 p-5 space-y-2.5">
+            <div className="flex items-center gap-2 font-display text-xs font-black uppercase tracking-wider text-amber-400">
+              <Clock className="h-4 w-4" />
+              <span>Janela de Treinos Fechada — Aguardando Homologação</span>
+            </div>
+            <p className="text-xs text-slate-300 leading-relaxed">
+              {nextScheduledRace.lockReason ||
+                "Os treinos livres desta etapa foram encerrados. Os treinos da próxima etapa serão liberados assim que a prova atual for homologada oficialmente pela Direção de Prova."}
+            </p>
           </div>
         ) : isTraining ? (
           /* Estado 3B: Treinando por 5 segundos */

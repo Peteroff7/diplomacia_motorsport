@@ -25,7 +25,13 @@ import {
   CloudRain,
   Sun,
   Wifi,
+  Sparkles,
 } from "lucide-react";
+import {
+  Race2DTrackViewer,
+  LapSnapshotData,
+  RaceEventData,
+} from "@/components/Race2DTrackViewer";
 
 interface ResultRow {
   id: string;
@@ -58,9 +64,14 @@ interface ResultRow {
 interface RaceBroadcastPlayerProps {
   raceId: string;
   raceName: string;
+  circuitName?: string;
+  circuitLengthKm?: number;
+  circuitSvgPath?: string | null;
+  totalLaps?: number;
   roundNumber: number;
   status: string;
   weather: string;
+  scheduledAt?: string | Date;
   initialUpdatedAt?: string;
   qualifying: QualifyingEntry[];
   lapSnapshots: LapSnapshot[];
@@ -98,7 +109,12 @@ const TIRE_BADGE: Record<
 export function RaceBroadcastPlayer({
   raceId,
   raceName,
+  circuitName,
+  circuitLengthKm,
+  circuitSvgPath,
+  totalLaps,
   status: initialStatus,
+  scheduledAt,
   initialUpdatedAt,
   qualifying: initialQualifying,
   lapSnapshots: initialSnapshots,
@@ -135,10 +151,10 @@ export function RaceBroadcastPlayer({
 
   const hasBroadcast = liveSnapshots.length > 0;
   const [activeTab, setActiveTab] = useState<
-    "BROADCAST" | "QUALIFYING" | "RESULTS"
+    "2D_TRACK" | "BROADCAST" | "QUALIFYING" | "RESULTS"
   >(
     hasBroadcast
-      ? "BROADCAST"
+      ? "2D_TRACK"
       : liveQualifying.length > 0
       ? "QUALIFYING"
       : "RESULTS"
@@ -243,12 +259,32 @@ export function RaceBroadcastPlayer({
     action: "PREPARE_QUALY" | "SIMULATE_RACE" | "HOMOLOGATE_RACE"
   ) {
     setActionError("");
+    let forceEarlier = false;
+
+    if (action === "PREPARE_QUALY" || action === "SIMULATE_RACE") {
+      const scheduledMs = scheduledAt ? new Date(scheduledAt).getTime() : 0;
+      if (scheduledMs > Date.now()) {
+        const formatted = new Date(scheduledMs).toLocaleString("pt-BR", {
+          dateStyle: "short",
+          timeStyle: "short",
+        });
+        const isQualy = action === "PREPARE_QUALY";
+        const confirmed = window.confirm(
+          `ATENÇÃO: Esta prova está agendada para ${formatted}.\n\nDeseja realmente antecipar e ${
+            isQualy ? "processar a classificação" : "DISPARAR a largada da corrida"
+          } antes do horário previsto?`
+        );
+        if (!confirmed) return;
+        forceEarlier = true;
+      }
+    }
+
     setActionLoading(true);
     try {
       const res = await fetch("/api/admin", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action, raceId }),
+        body: JSON.stringify({ action, raceId, forceEarlier }),
       });
       const data = await res.json();
       if (!res.ok) {
@@ -318,6 +354,20 @@ export function RaceBroadcastPlayer({
       {/* Barra de Controle da Direção de Prova & Abas */}
       <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-motorsport-border bg-motorsport-surface p-4">
         <div className="flex flex-wrap gap-2">
+          {hasBroadcast && (
+            <button
+              onClick={() => setActiveTab("2D_TRACK")}
+              className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold uppercase tracking-wider transition ${
+                activeTab === "2D_TRACK"
+                  ? "bg-red-600 text-white shadow-lg shadow-red-900/30"
+                  : "bg-[#08090E] text-slate-300 hover:text-white"
+              }`}
+            >
+              <Sparkles className="h-4 w-4 text-amber-400" />
+              <span>Simulador 2D na Pista</span>
+            </button>
+          )}
+
           <button
             onClick={() => setActiveTab("BROADCAST")}
             className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold uppercase tracking-wider transition ${
@@ -327,7 +377,7 @@ export function RaceBroadcastPlayer({
             }`}
           >
             <Radio className="h-4 w-4" />
-            <span>Transmissão Volta a Volta</span>
+            <span>Transmissão em Tabela</span>
           </button>
 
           <button
@@ -408,6 +458,30 @@ export function RaceBroadcastPlayer({
       {actionError && (
         <div className="rounded-xl border border-red-500/40 bg-red-500/10 p-3 text-xs text-red-300">
           {actionError}
+        </div>
+      )}
+
+      {/* ABA 0: SIMULADOR 2D DE PISTA VETORIAL */}
+      {activeTab === "2D_TRACK" && hasBroadcast && (
+        <div className="space-y-4">
+          <Race2DTrackViewer
+            raceId={raceId}
+            circuitName={circuitName || raceName}
+            circuitLengthKm={circuitLengthKm}
+            totalLaps={totalLaps || liveSnapshots.length || 15}
+            svgPath={circuitSvgPath}
+            lapSnapshots={liveSnapshots as unknown as LapSnapshotData[]}
+            events={liveEvents.map((ev) => ({
+              id: ev.id,
+              lap: ev.lap,
+              type: ev.type,
+              severity: ev.severity,
+              description: ev.description,
+              primaryDriverId: null,
+              secondaryDriverId: null,
+            }))}
+            defaultDurationSeconds={300}
+          />
         </div>
       )}
 

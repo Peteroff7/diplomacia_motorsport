@@ -2,16 +2,31 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { publicEnv } from "@/config/env";
 import { getOrSetCache } from "@/lib/server-cache";
+import { TEAM_PUBLIC_SELECT } from "@/lib/prisma-selects";
 
 async function querySyncData(sinceDate: Date | null) {
   const serverTimestamp = new Date().toISOString();
 
-  const [teams, drivers, circuits, activeIds] = await Promise.all([
+  // Busca temporada ativa para filtrar carros e classificação vigentes
+  const activeSeason = await prisma.season.findFirst({
+    where: { status: "ACTIVE" },
+    orderBy: { number: "desc" },
+    select: {
+      id: true,
+      number: true,
+      year: true,
+      name: true,
+      status: true,
+      registrationOpen: true,
+      maxTeams: true,
+      teamCreationCost: true,
+      updatedAt: true,
+    },
+  });
+
+  const [teams, drivers, circuits, standings, activeIds] = await Promise.all([
     prisma.team.findMany({
-      where: {
-        status: "APPROVED",
-        ...(sinceDate ? { updatedAt: { gt: sinceDate } } : {}),
-      },
+      where: sinceDate ? { updatedAt: { gt: sinceDate } } : undefined,
       select: {
         id: true,
         name: true,
@@ -19,13 +34,83 @@ async function querySyncData(sinceDate: Date | null) {
         logoUrl: true,
         primaryColor: true,
         secondaryColor: true,
+        budget: true,
+        status: true,
+        rejectionReason: true,
+        requestedCarModel: true,
+        allowSingleDriverException: true,
+        sponsorName: true,
         foundedSeason: true,
+        ownerId: true,
         updatedAt: true,
+        owner: {
+          select: {
+            id: true,
+            name: true,
+          },
+        },
+        drivers: {
+          select: {
+            id: true,
+            userId: true,
+            name: true,
+            code: true,
+            number: true,
+            level: true,
+            isTitular: true,
+            attributes: {
+              select: { overall: true },
+            },
+          },
+          orderBy: { number: "asc" },
+        },
+        cars: {
+          where: activeSeason ? { seasonId: activeSeason.id } : undefined,
+          select: {
+            id: true,
+            modelName: true,
+            aerodynamics: true,
+            engine: true,
+            tires: true,
+            chassis: true,
+            overall: true,
+          },
+        },
+        standings: {
+          where: activeSeason
+            ? { seasonId: activeSeason.id, type: "CONSTRUCTOR" }
+            : { type: "CONSTRUCTOR" },
+          select: {
+            id: true,
+            points: true,
+            position: true,
+            wins: true,
+            podiums: true,
+          },
+        },
       },
+      orderBy: { createdAt: "asc" },
     }),
     prisma.driver.findMany({
       where: sinceDate ? { updatedAt: { gt: sinceDate } } : undefined,
-      include: {
+      select: {
+        id: true,
+        userId: true,
+        name: true,
+        code: true,
+        number: true,
+        nationality: true,
+        avatarUrl: true,
+        level: true,
+        isTitular: true,
+        careerWins: true,
+        careerPodiums: true,
+        careerPoles: true,
+        careerFastestLaps: true,
+        careerRaces: true,
+        careerPoints: true,
+        careerChampionships: true,
+        updatedAt: true,
         team: {
           select: {
             id: true,
@@ -47,6 +132,7 @@ async function querySyncData(sinceDate: Date | null) {
           },
         },
       },
+      orderBy: [{ isTitular: "desc" }, { careerPoints: "desc" }],
     }),
     prisma.circuit.findMany({
       where: sinceDate ? { updatedAt: { gt: sinceDate } } : undefined,
@@ -73,25 +159,88 @@ async function querySyncData(sinceDate: Date | null) {
         lapRecordDriverName: true,
         lapRecordSeason: true,
         updatedAt: true,
+        races: {
+          where: activeSeason ? { seasonId: activeSeason.id } : undefined,
+          select: {
+            id: true,
+            roundNumber: true,
+            name: true,
+            status: true,
+            scheduledAt: true,
+            weather: true,
+            results: {
+              where: { finishPosition: 1 },
+              select: {
+                driver: { select: { code: true } },
+              },
+            },
+          },
+          orderBy: { roundNumber: "asc" },
+        },
       },
+      orderBy: { createdAt: "asc" },
+    }),
+    prisma.championshipStanding.findMany({
+      where: {
+        ...(activeSeason ? { seasonId: activeSeason.id } : {}),
+        ...(sinceDate ? { updatedAt: { gt: sinceDate } } : {}),
+      },
+      select: {
+        id: true,
+        seasonId: true,
+        type: true,
+        position: true,
+        points: true,
+        wins: true,
+        podiums: true,
+        poles: true,
+        fastestLaps: true,
+        racesCount: true,
+        dnfs: true,
+        driverId: true,
+        teamId: true,
+        updatedAt: true,
+        driver: {
+          select: {
+            id: true,
+            name: true,
+            code: true,
+            number: true,
+            nationality: true,
+            avatarUrl: true,
+            level: true,
+            attributes: { select: { overall: true } },
+            team: { select: TEAM_PUBLIC_SELECT },
+          },
+        },
+        team: {
+          select: {
+            ...TEAM_PUBLIC_SELECT,
+            owner: { select: { id: true, name: true } },
+            drivers: { select: { id: true, name: true, code: true, number: true } },
+            cars: {
+              where: activeSeason ? { seasonId: activeSeason.id } : undefined,
+              select: { modelName: true, overall: true },
+            },
+          },
+        },
+      },
+      orderBy: { position: "asc" },
     }),
     getOrSetCache(
       "sync:activeIds",
       30_000,
-      ["sync", "teams", "drivers"],
+      ["sync", "teams", "drivers", "circuits"],
       async () => {
-        const [approvedIds, allDriverIds] = await Promise.all([
-          prisma.team.findMany({
-            where: { status: "APPROVED" },
-            select: { id: true },
-          }),
-          prisma.driver.findMany({
-            select: { id: true },
-          }),
+        const [allTeams, allDrivers, allCircuits] = await Promise.all([
+          prisma.team.findMany({ select: { id: true } }),
+          prisma.driver.findMany({ select: { id: true } }),
+          prisma.circuit.findMany({ select: { id: true } }),
         ]);
         return {
-          teams: approvedIds.map((t) => t.id),
-          drivers: allDriverIds.map((d) => d.id),
+          teams: allTeams.map((t) => t.id),
+          drivers: allDrivers.map((d) => d.id),
+          circuits: allCircuits.map((c) => c.id),
         };
       }
     ),
@@ -99,6 +248,7 @@ async function querySyncData(sinceDate: Date | null) {
 
   const sanitizedDrivers = drivers.map((d) => ({
     id: d.id,
+    userId: d.userId,
     name: d.name,
     code: d.code,
     number: d.number,
@@ -117,6 +267,7 @@ async function querySyncData(sinceDate: Date | null) {
     teamName: d.team?.status === "APPROVED" ? d.team.name : null,
     teamShortName: d.team?.status === "APPROVED" ? d.team.shortName : null,
     teamColor: d.team?.status === "APPROVED" ? d.team.primaryColor : null,
+    teamStatus: d.team?.status ?? null,
     overall: d.attributes?.overall ?? 60,
     attributes: d.attributes ?? {
       overall: 60,
@@ -130,27 +281,54 @@ async function querySyncData(sinceDate: Date | null) {
     updatedAt: d.updatedAt.toISOString(),
   }));
 
+  const sanitizedCircuits = circuits.map((c) => ({
+    ...c,
+    races: c.races.map((r) => ({
+      id: r.id,
+      roundNumber: r.roundNumber,
+      name: r.name,
+      status: r.status,
+      scheduledAt: r.scheduledAt.toISOString(),
+      weather: r.weather,
+      winnerDriverCode: r.results[0]?.driver?.code || null,
+    })),
+    updatedAt: c.updatedAt.toISOString(),
+  }));
+
+  const sanitizedTeams = teams.map((t) => ({
+    ...t,
+    updatedAt: t.updatedAt.toISOString(),
+  }));
+
+  const sanitizedStandings = standings.map((s) => ({
+    ...s,
+    updatedAt: s.updatedAt.toISOString(),
+  }));
+
   return {
-    schemaVersion: publicEnv.appVersion,
+    schemaVersion: "1.2.0",
     serverTimestamp,
     isIncremental: Boolean(sinceDate),
+    changed: true,
+    activeSeason: activeSeason
+      ? {
+          ...activeSeason,
+          updatedAt: activeSeason.updatedAt.toISOString(),
+        }
+      : null,
     activeIds,
-    teams: teams.map((t) => ({
-      ...t,
-      updatedAt: t.updatedAt.toISOString(),
-    })),
+    teams: sanitizedTeams,
     drivers: sanitizedDrivers,
-    circuits: circuits.map((c) => ({
-      ...c,
-      updatedAt: c.updatedAt.toISOString(),
-    })),
+    circuits: sanitizedCircuits,
+    standings: sanitizedStandings,
   };
 }
 
 /**
- * Endpoint de Sincronização Incremental do Cache Persistente (Melhoria 2)
- * Retorna apenas informações públicas e estáveis (Escuderias aprovadas, Pilotos e Circuitos).
- * Suporta ?since=<ISO_TIMESTAMP> para transferir apenas registros modificados.
+ * Endpoint de Sincronização Incremental do Cache On-Device
+ * Se o cliente enviar `?since=<TIMESTAMP>`, verifica em < 2ms se houve alterações.
+ * Se nada mudou, retorna ~90 bytes avisando `changed: false` (Zero desperdício de banda).
+ * Se mudou ou primeira carga, retorna o payload delta estruturado para armazenamento no IndexedDB do dispositivo.
  */
 export async function GET(req: NextRequest) {
   try {
@@ -160,12 +338,56 @@ export async function GET(req: NextRequest) {
         ? new Date(sinceParam)
         : null;
 
+    // Verificação rápida de modificação antes de fazer queries pesadas
+    if (sinceDate) {
+      const [hasModTeams, hasModDrivers, hasModCircuits, hasModStandings] =
+        await Promise.all([
+          prisma.team.findFirst({
+            where: { updatedAt: { gt: sinceDate } },
+            select: { id: true },
+          }),
+          prisma.driver.findFirst({
+            where: { updatedAt: { gt: sinceDate } },
+            select: { id: true },
+          }),
+          prisma.circuit.findFirst({
+            where: { updatedAt: { gt: sinceDate } },
+            select: { id: true },
+          }),
+          prisma.championshipStanding.findFirst({
+            where: { updatedAt: { gt: sinceDate } },
+            select: { id: true },
+          }),
+        ]);
+
+      if (
+        !hasModTeams &&
+        !hasModDrivers &&
+        !hasModCircuits &&
+        !hasModStandings
+      ) {
+        return NextResponse.json(
+          {
+            schemaVersion: "1.2.0",
+            serverTimestamp: new Date().toISOString(),
+            isIncremental: true,
+            changed: false,
+          },
+          {
+            headers: {
+              "Cache-Control": "public, max-age=15, stale-while-revalidate=30",
+            },
+          }
+        );
+      }
+    }
+
     const payload = sinceDate
       ? await querySyncData(sinceDate)
       : await getOrSetCache(
-          "sync:full",
-          30_000,
-          ["sync", "teams", "drivers", "circuits"],
+          "sync:full:v1.2",
+          25_000,
+          ["sync", "teams", "drivers", "circuits", "standings", "season"],
           () => querySyncData(null)
         );
 
@@ -176,8 +398,7 @@ export async function GET(req: NextRequest) {
     });
   } catch (err: unknown) {
     const message =
-      err instanceof Error ? err.message : "Erro ao sincronizar cache.";
+      err instanceof Error ? err.message : "Erro ao sincronizar cache on-device.";
     return NextResponse.json({ error: message }, { status: 500 });
   }
 }
-

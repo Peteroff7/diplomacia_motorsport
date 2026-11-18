@@ -17,7 +17,8 @@ import {
   SponsorSlot,
   SPONSOR_SLOT_LABELS,
 } from "@/lib/sponsors";
-import { invalidateAllServerCache } from "@/lib/server-cache";
+import { invalidateAllServerCache, invalidateCacheTags } from "@/lib/server-cache";
+import { getCircuitLayout } from "@/lib/circuit-layouts";
 
 const ADMIN_ONLY_ACTIONS = [
   "AUTHORIZE_TEAM_REQUEST",
@@ -528,14 +529,18 @@ export async function POST(req: NextRequest) {
 
     // 2. DIREÇÃO DE PROVA & SIMULAÇÃO
     if (action === "PREPARE_QUALY") {
-      const { raceId } = body;
-      const qualy = await prepareRaceQualifying(raceId, adminId);
+      const { raceId, forceEarlier } = body;
+      const qualy = await prepareRaceQualifying(raceId, adminId, {
+        forceEarlier: Boolean(forceEarlier),
+      });
       return NextResponse.json({ success: true, qualifying: qualy });
     }
 
     if (action === "SIMULATE_RACE") {
-      const { raceId } = body;
-      const sim = await executeRaceSimulation(raceId, adminId);
+      const { raceId, forceEarlier } = body;
+      const sim = await executeRaceSimulation(raceId, adminId, {
+        forceEarlier: Boolean(forceEarlier),
+      });
       return NextResponse.json({
         success: true,
         winner: sim.results[0]?.driverName,
@@ -600,13 +605,27 @@ export async function POST(req: NextRequest) {
           { status: 400 }
         );
       }
+
+      let parsedScheduledAt: Date | undefined = undefined;
+      if (scheduledAt !== undefined && scheduledAt !== null && scheduledAt !== "") {
+        parsedScheduledAt = new Date(scheduledAt);
+        if (isNaN(parsedScheduledAt.getTime())) {
+          return NextResponse.json(
+            { error: "Data/horário agendado inválido." },
+            { status: 400 }
+          );
+        }
+      }
+
       await prisma.race.update({
         where: { id: raceId },
         data: {
           weather: weather || race.weather,
-          scheduledAt: scheduledAt ? new Date(scheduledAt) : race.scheduledAt,
+          scheduledAt: parsedScheduledAt || race.scheduledAt,
         },
       });
+
+      invalidateCacheTags(["races", "sync", "circuits", "standings"]);
       return NextResponse.json({ success: true });
     }
 
@@ -694,7 +713,7 @@ export async function POST(req: NextRequest) {
           weightTires: Number(weightTires || 0.25),
           weightChassis: Number(weightChassis || 0.25),
           svgPath:
-            "M 40 140 L 75 55 L 220 45 L 255 125 L 180 165 L 90 155 L 40 140 Z",
+            body.svgPath || getCircuitLayout(name).svgPath,
         },
       });
 
@@ -754,11 +773,29 @@ export async function POST(req: NextRequest) {
         );
       }
 
+      if (race.status === "HOMOLOGATED") {
+        return NextResponse.json(
+          { error: "Corridas já homologadas não podem ter data, horário ou parâmetros alterados." },
+          { status: 400 }
+        );
+      }
+
+      let parsedScheduledAt: Date | undefined = undefined;
+      if (scheduledAt !== undefined && scheduledAt !== null && scheduledAt !== "") {
+        parsedScheduledAt = new Date(scheduledAt);
+        if (isNaN(parsedScheduledAt.getTime())) {
+          return NextResponse.json(
+            { error: "Data/horário agendado inválido." },
+            { status: 400 }
+          );
+        }
+      }
+
       const updated = await prisma.race.update({
         where: { id: raceId },
         data: {
           ...(name ? { name: String(name).trim() } : {}),
-          ...(scheduledAt ? { scheduledAt: new Date(scheduledAt) } : {}),
+          ...(parsedScheduledAt ? { scheduledAt: parsedScheduledAt } : {}),
           ...(weather ? { weather } : {}),
         },
       });
@@ -773,6 +810,8 @@ export async function POST(req: NextRequest) {
           reason: "Alteração de data/horário ou parâmetros da corrida pela Administração.",
         },
       });
+
+      invalidateCacheTags(["races", "sync", "circuits", "standings"]);
 
       return NextResponse.json({ success: true, race: updated });
     }

@@ -305,9 +305,14 @@ export default async function RaceDetailPage({
         <RaceBroadcastPlayer
           raceId={race.id}
           raceName={race.name}
+          circuitName={race.circuit.name}
+          circuitLengthKm={race.circuit.lengthKm}
+          circuitSvgPath={race.circuit.svgPath}
+          totalLaps={race.circuit.laps}
           roundNumber={race.roundNumber}
           status={race.status}
           weather={race.weather}
+          scheduledAt={race.scheduledAt.toISOString()}
           initialUpdatedAt={race.updatedAt.toISOString()}
           qualifying={qualifying}
           lapSnapshots={lapSnapshots}
