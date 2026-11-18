@@ -38,6 +38,7 @@ const ADMIN_ONLY_ACTIONS = [
   "RESCHEDULE_RACE",
   "UPDATE_RACE",
   "UPDATE_RACE_CONFIG",
+  "CREATE_RACE",
   "DELETE_RACE",
 ];
 
@@ -745,9 +746,54 @@ export async function POST(req: NextRequest) {
     }
 
     if (action === "CREATE_RACE") {
-      const { seasonId, circuitId, name, scheduledAt, weather } = body;
-      const existingRaces = await prisma.race.count({ where: { seasonId } });
-      const roundNumber = existingRaces + 1;
+      const { seasonId, circuitId, name, scheduledAt, weather, roundNumber: reqRound } = body;
+
+      if (!seasonId || !circuitId || !name) {
+        return NextResponse.json(
+          { error: "Temporada, circuito e nome da prova são obrigatórios." },
+          { status: 400 }
+        );
+      }
+
+      // Busca todas as etapas existentes da temporada para validar números de etapa
+      const existingRaces = await prisma.race.findMany({
+        where: { seasonId },
+        select: { roundNumber: true },
+        orderBy: { roundNumber: "asc" },
+      });
+      const existingRoundSet = new Set(existingRaces.map((r) => r.roundNumber));
+
+      let roundNumber: number;
+      if (reqRound !== undefined && reqRound !== null && reqRound !== "" && !isNaN(Number(reqRound))) {
+        roundNumber = Number(reqRound);
+        if (roundNumber < 1) {
+          return NextResponse.json(
+            { error: "O número da etapa deve ser um número inteiro positivo (maior ou igual a 1)." },
+            { status: 400 }
+          );
+        }
+        if (existingRoundSet.has(roundNumber)) {
+          return NextResponse.json(
+            { error: `Já existe uma etapa com o número #${roundNumber} nesta temporada. Escolha outro número de etapa ou edite a existente.` },
+            { status: 400 }
+          );
+        }
+      } else {
+        // Encontra o menor número de etapa livre a partir de 1 (evita colisões com gaps ou etapas apagadas)
+        let targetRound = 1;
+        while (existingRoundSet.has(targetRound)) {
+          targetRound++;
+        }
+        roundNumber = targetRound;
+      }
+
+      let parsedScheduledAt = new Date();
+      if (scheduledAt) {
+        const d = new Date(scheduledAt);
+        if (!isNaN(d.getTime())) {
+          parsedScheduledAt = d;
+        }
+      }
 
       const newRace = await prisma.race.create({
         data: {
@@ -755,7 +801,7 @@ export async function POST(req: NextRequest) {
           circuitId,
           roundNumber,
           name: String(name).trim(),
-          scheduledAt: scheduledAt ? new Date(scheduledAt) : new Date(),
+          scheduledAt: parsedScheduledAt,
           weather: weather || "DRY",
           status: "SCHEDULED",
           randomSeed: `diplomacia-s1-r${roundNumber}-${Date.now()}`,
@@ -772,6 +818,8 @@ export async function POST(req: NextRequest) {
           reason: "Agendamento de corrida pela Administração.",
         },
       });
+
+      invalidateCacheTags(["races", "sync", "circuits", "standings"]);
 
       return NextResponse.json({ success: true, race: newRace });
     }

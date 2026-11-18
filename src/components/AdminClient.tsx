@@ -287,6 +287,7 @@ export function AdminClient({
 
   // Estado de Nova Etapa no Calendário
   const [newRaceName, setNewRaceName] = useState("");
+  const [newRaceRoundNumber, setNewRaceRoundNumber] = useState<string>("");
   const [newRaceCircuitId, setNewRaceCircuitId] = useState(
     circuits[0]?.id || ""
   );
@@ -1852,6 +1853,14 @@ export function AdminClient({
             <form
               onSubmit={(e) => {
                 e.preventDefault();
+                const existingRounds = new Set(races.map((r) => r.roundNumber));
+                let nextSuggested = 1;
+                while (existingRounds.has(nextSuggested)) nextSuggested++;
+
+                const selectedRound = newRaceRoundNumber
+                  ? Number(newRaceRoundNumber)
+                  : nextSuggested;
+
                 callAdminApi(
                   {
                     action: "CREATE_RACE",
@@ -1859,14 +1868,16 @@ export function AdminClient({
                     circuitId: newRaceCircuitId,
                     name: newRaceName,
                     weather: newRaceWeather,
+                    roundNumber: selectedRound,
                     scheduledAt: newRaceScheduledAt
                       ? new Date(newRaceScheduledAt).toISOString()
                       : undefined,
                   },
-                  "Nova etapa adicionada ao calendário!"
+                  `Etapa #${selectedRound} (${newRaceName}) adicionada ao calendário!`
                 );
                 setNewRaceName("");
                 setNewRaceScheduledAt("");
+                setNewRaceRoundNumber("");
               }}
               className="space-y-2.5 text-xs"
             >
@@ -1878,24 +1889,44 @@ export function AdminClient({
                 placeholder="Nome do GP (ex: GP de Hockenheim)"
                 className="w-full rounded-lg border border-motorsport-border bg-[#08090E] px-3 py-2 text-white"
               />
-              <div className="grid grid-cols-2 gap-2">
-                <input
-                  type="datetime-local"
-                  value={newRaceScheduledAt}
-                  onChange={(e) => setNewRaceScheduledAt(e.target.value)}
-                  className="w-full rounded-lg border border-motorsport-border bg-[#08090E] px-2.5 py-2 text-white"
-                />
-                <select
-                  value={newRaceCircuitId}
-                  onChange={(e) => setNewRaceCircuitId(e.target.value)}
-                  className="rounded-lg border border-motorsport-border bg-[#08090E] px-2.5 py-2 text-white"
-                >
-                  {circuits.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name}
-                    </option>
-                  ))}
-                </select>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                <div>
+                  <input
+                    type="number"
+                    min="1"
+                    value={newRaceRoundNumber}
+                    onChange={(e) => setNewRaceRoundNumber(e.target.value)}
+                    placeholder={`Etapa #${(() => {
+                      const existingRounds = new Set(races.map((r) => r.roundNumber));
+                      let r = 1;
+                      while (existingRounds.has(r)) r++;
+                      return r;
+                    })()} (Automático)`}
+                    title="Número da Etapa (ou deixe em branco para o próximo número automático)"
+                    className="w-full rounded-lg border border-motorsport-border bg-[#08090E] px-2.5 py-2 text-white"
+                  />
+                </div>
+                <div>
+                  <input
+                    type="datetime-local"
+                    value={newRaceScheduledAt}
+                    onChange={(e) => setNewRaceScheduledAt(e.target.value)}
+                    className="w-full rounded-lg border border-motorsport-border bg-[#08090E] px-2.5 py-2 text-white"
+                  />
+                </div>
+                <div>
+                  <select
+                    value={newRaceCircuitId}
+                    onChange={(e) => setNewRaceCircuitId(e.target.value)}
+                    className="w-full rounded-lg border border-motorsport-border bg-[#08090E] px-2.5 py-2 text-white"
+                  >
+                    {circuits.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
               </div>
               <div>
                 <select
