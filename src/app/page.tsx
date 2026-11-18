@@ -230,10 +230,26 @@ export default async function HomePage() {
             }
       );
 
+      const seenDrivers = new Set<string>();
+      const uniqueDriversStandings = driversStandingsList.filter((s) => {
+        const key = s.driverId || s.driver?.id;
+        if (!key || seenDrivers.has(key)) return false;
+        seenDrivers.add(key);
+        return true;
+      });
+
+      const seenTeams = new Set<string>();
+      const uniqueConstructorsStandings = constructorsStandingsList.filter((s) => {
+        const key = s.teamId || s.team?.id;
+        if (!key || seenTeams.has(key)) return false;
+        seenTeams.add(key);
+        return true;
+      });
+
       return {
         races: enrichedRaces,
-        driverStandings: driversStandingsList,
-        constructorStandings: constructorsStandingsList,
+        driverStandings: uniqueDriversStandings,
+        constructorStandings: uniqueConstructorsStandings,
         approvedTeamsCount: approvedTeams,
         totalDriversCount: titularDrivers,
       };

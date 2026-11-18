@@ -4,7 +4,8 @@ import { invalidateCacheTags } from "./server-cache";
 
 /**
  * Recalcula integralmente a tabela de Classificação de Pilotos e Construtores
- * de uma temporada a partir de todas as corridas HOMOLOGADAS (ou COMPLETED).
+ * de uma temporada a partir exclusivamente de corridas HOMOLOGADAS.
+ * Provas agendadas, em andamento, canceladas ou pendentes de homologação não pontuam.
  */
 export async function recalculateSeasonStandings(seasonId: string) {
   const [season, drivers, teams] = await Promise.all([
@@ -14,7 +15,7 @@ export async function recalculateSeasonStandings(seasonId: string) {
         id: true,
         races: {
           where: {
-            status: { in: ["COMPLETED", "HOMOLOGATED"] },
+            status: "HOMOLOGATED",
           },
           select: {
             id: true,
@@ -160,9 +161,26 @@ export async function recalculateSeasonStandings(seasonId: string) {
     return b.poles - a.poles;
   });
 
+  // Deduplicação defensiva estrita: apenas 1 registro por piloto e 1 por escuderia
+  const uniqueDriversPayload: typeof sortedDrivers = [];
+  const seenDriverIds = new Set<string>();
+  for (const ds of sortedDrivers) {
+    if (seenDriverIds.has(ds.driverId)) continue;
+    seenDriverIds.add(ds.driverId);
+    uniqueDriversPayload.push(ds);
+  }
+
+  const uniqueTeamsPayload: typeof sortedTeams = [];
+  const seenTeamIds = new Set<string>();
+  for (const ts of sortedTeams) {
+    if (seenTeamIds.has(ts.teamId)) continue;
+    seenTeamIds.add(ts.teamId);
+    uniqueTeamsPayload.push(ts);
+  }
+
   // Limpa standings anteriores da temporada e insere os novos em lote (createMany)
   const standingsPayload = [
-    ...sortedDrivers.map((ds, i) => ({
+    ...uniqueDriversPayload.map((ds, i) => ({
       seasonId,
       type: "DRIVER",
       position: i + 1,
@@ -176,7 +194,7 @@ export async function recalculateSeasonStandings(seasonId: string) {
       racesCount: ds.racesCount,
       dnfs: ds.dnfs,
     })),
-    ...sortedTeams.map((ts, i) => ({
+    ...uniqueTeamsPayload.map((ts, i) => ({
       seasonId,
       type: "CONSTRUCTOR",
       position: i + 1,
@@ -202,11 +220,11 @@ export async function recalculateSeasonStandings(seasonId: string) {
   ]);
 
   // Atualiza estatísticas históricas permanentes de todos os pilotos (Seção 15)
-  // Utiliza agregações SQL diretas (GROUP BY) no PostgreSQL via Prisma em vez de
-  // transferir todos os registros históricos de RaceResult para o Node.js.
+  // Utiliza agregações SQL diretas (GROUP BY) no PostgreSQL via Prisma exclusivamente
+  // a partir de corridas devidamente HOMOLOGADAS.
   const completedRaceWhere = {
     race: {
-      status: { in: ["COMPLETED", "HOMOLOGATED"] },
+      status: "HOMOLOGATED",
     },
   };
 

@@ -12,7 +12,7 @@
 const DB_NAME = "diplomacia_motorsport_idb_v1";
 const DB_VERSION = 2;
 const STATIC_CACHE_NAME = "dm-static-assets-v1";
-const CACHE_SCHEMA_VERSION = "1.2.0";
+const CACHE_SCHEMA_VERSION = "1.3.0";
 
 export interface CachedTeamCar {
   id?: string;
@@ -378,6 +378,7 @@ export async function seedPersistentCacheFromSSR(data: {
     }
     if (data.standings && data.standings.length > 0) {
       const store = tx.objectStore("standings");
+      store.clear();
       for (const s of data.standings) store.put(s);
     }
     if (data.activeSeason) {
@@ -503,6 +504,18 @@ export async function syncPersistentCache(forceFull = false): Promise<{
       const seasonStore = tx.objectStore("seasons");
       const metaStore = tx.objectStore("meta");
 
+      // Em migração de schema (ex: v1.2.0 -> v1.3.0), limpa lojas para purgar duplicatas legadas do cliente
+      if (existing.schemaVersion !== CACHE_SCHEMA_VERSION) {
+        teamStore.clear();
+        driverStore.clear();
+        circuitStore.clear();
+        standingsStore.clear();
+        seasonStore.clear();
+      } else if (payload.standings && payload.standings.length > 0) {
+        // A tabela de classificação é um snapshot integral e sempre substitui o estado anterior
+        standingsStore.clear();
+      }
+
       for (const t of payload.teams || []) {
         teamStore.put(t);
       }
@@ -542,6 +555,14 @@ export async function syncPersistentCache(forceFull = false): Promise<{
           for (const oldCirc of existing.circuits) {
             if (!activeCircuitSet.has(oldCirc.id)) {
               circuitStore.delete(oldCirc.id);
+            }
+          }
+        }
+        if (payload.activeIds.standings) {
+          const activeStandingSet = new Set<string>(payload.activeIds.standings);
+          for (const oldStanding of existing.standings) {
+            if (!activeStandingSet.has(oldStanding.id)) {
+              standingsStore.delete(oldStanding.id);
             }
           }
         }

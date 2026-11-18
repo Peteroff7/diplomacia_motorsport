@@ -67,11 +67,27 @@ export default async function ChampionshipPage() {
             }),
           ]);
 
+        const seenDrv = new Set<string>();
+        const uniqueDriverStandings = driverStandings.filter((s) => {
+          const key = s.driverId || s.driver?.id;
+          if (!key || seenDrv.has(key)) return false;
+          seenDrv.add(key);
+          return true;
+        });
+
+        const seenTm = new Set<string>();
+        const uniqueConstructorStandings = constructorStandings.filter((s) => {
+          const key = s.teamId || s.team?.id;
+          if (!key || seenTm.has(key)) return false;
+          seenTm.add(key);
+          return true;
+        });
+
         return {
           seasons,
           activeSeason,
-          driverStandings,
-          constructorStandings,
+          driverStandings: uniqueDriverStandings,
+          constructorStandings: uniqueConstructorStandings,
           circuitsWithRecords,
         };
       }

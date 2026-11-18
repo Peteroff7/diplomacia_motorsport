@@ -83,8 +83,19 @@ export function ChampionshipCatalogClient({
         ? cachedStandings.filter((s) => s.type === "DRIVER")
         : initialDriverStandings;
 
+    // Deduplicação defensiva estrita: cada piloto aparece exatamente uma vez na tabela
+    const seenDrivers = new Set<string>();
+    const uniqueList: any[] = [];
+    for (const item of list) {
+      const driverKey = item.driverId || item.driver?.id;
+      if (!driverKey) continue;
+      if (seenDrivers.has(driverKey)) continue;
+      seenDrivers.add(driverKey);
+      uniqueList.push(item);
+    }
+
     // Apenas pilotos vinculados a escuderias aprovadas devem figurar no Campeonato de Pilotos
-    return list
+    return uniqueList
       .filter((st: any) => Boolean(st.driver?.team && st.driver.team.status === "APPROVED"))
       .sort((a: any, b: any) => {
         if (b.points !== a.points) return b.points - a.points;
@@ -99,13 +110,28 @@ export function ChampionshipCatalogClient({
   }, [isReady, cachedStandings, initialDriverStandings]);
 
   const constructorStandings = useMemo(() => {
-    if (isReady && cachedStandings.length > 0) {
-      const filtered = cachedStandings.filter((s) => s.type === "CONSTRUCTOR");
-      if (filtered.length > 0) {
-        return filtered.sort((a, b) => a.position - b.position);
-      }
+    const list =
+      isReady && cachedStandings.length > 0
+        ? cachedStandings.filter((s) => s.type === "CONSTRUCTOR")
+        : initialConstructorStandings;
+
+    // Deduplicação defensiva estrita por escuderia
+    const seenTeams = new Set<string>();
+    const uniqueList: any[] = [];
+    for (const item of list) {
+      const teamKey = item.teamId || item.team?.id;
+      if (!teamKey) continue;
+      if (seenTeams.has(teamKey)) continue;
+      seenTeams.add(teamKey);
+      uniqueList.push(item);
     }
-    return initialConstructorStandings;
+
+    return uniqueList.sort((a: any, b: any) => {
+      if (b.points !== a.points) return b.points - a.points;
+      if (b.wins !== a.wins) return b.wins - a.wins;
+      if (b.podiums !== a.podiums) return b.podiums - a.podiums;
+      return a.position - b.position;
+    });
   }, [isReady, cachedStandings, initialConstructorStandings]);
 
   const leaderDriverPoints = driverStandings[0]?.points ?? 0;

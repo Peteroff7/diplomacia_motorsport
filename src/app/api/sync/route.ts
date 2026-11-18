@@ -240,17 +240,20 @@ async function querySyncData(sinceDate: Date | null) {
     getOrSetCache(
       "sync:activeIds",
       30_000,
-      ["sync", "teams", "drivers", "circuits"],
+      ["sync", "teams", "drivers", "circuits", "standings"],
       async () => {
-        const [allTeams, allDrivers, allCircuits] = await Promise.all([
-          prisma.team.findMany({ select: { id: true } }),
-          prisma.driver.findMany({ select: { id: true } }),
-          prisma.circuit.findMany({ select: { id: true } }),
-        ]);
+        const [allTeams, allDrivers, allCircuits, allStandings] =
+          await Promise.all([
+            prisma.team.findMany({ select: { id: true } }),
+            prisma.driver.findMany({ select: { id: true } }),
+            prisma.circuit.findMany({ select: { id: true } }),
+            prisma.championshipStanding.findMany({ select: { id: true } }),
+          ]);
         return {
           teams: allTeams.map((t) => t.id),
           drivers: allDrivers.map((d) => d.id),
           circuits: allCircuits.map((c) => c.id),
+          standings: allStandings.map((s) => s.id),
         };
       }
     ),
@@ -316,7 +319,7 @@ async function querySyncData(sinceDate: Date | null) {
   }));
 
   return {
-    schemaVersion: "1.2.0",
+    schemaVersion: "1.3.0",
     serverTimestamp,
     isIncremental: Boolean(sinceDate),
     changed: true,

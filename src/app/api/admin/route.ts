@@ -40,6 +40,7 @@ const ADMIN_ONLY_ACTIONS = [
   "UPDATE_RACE_CONFIG",
   "CREATE_RACE",
   "DELETE_RACE",
+  "RESET_CHAMPIONSHIP_STANDINGS",
 ];
 
 export async function POST(req: NextRequest) {
@@ -686,6 +687,73 @@ export async function POST(req: NextRequest) {
       });
 
       return NextResponse.json({ success: true, season: updated });
+    }
+
+    if (action === "RESET_CHAMPIONSHIP_STANDINGS") {
+      let { seasonId } = body;
+      if (!seasonId) {
+        const activeSeason = await prisma.season.findFirst({
+          where: { status: "ACTIVE" },
+          orderBy: { number: "desc" },
+          select: { id: true, name: true },
+        });
+        if (!activeSeason) {
+          return NextResponse.json(
+            { error: "Nenhuma temporada ativa encontrada para recalcular." },
+            { status: 404 }
+          );
+        }
+        seasonId = activeSeason.id;
+      }
+
+      // 1. Limpa todas as linhas de classificação da temporada
+      await prisma.championshipStanding.deleteMany({
+        where: { seasonId },
+      });
+
+      // 2. Se o admin solicitar limpeza de corridas não homologadas (ex: disparadas antes do tempo)
+      if (body.cleanUnconfirmedRaces) {
+        const unconfirmedRaces = await prisma.race.findMany({
+          where: {
+            seasonId,
+            status: { in: ["SCHEDULED", "QUALIFYING_READY", "COMPLETED"] },
+          },
+          select: { id: true },
+        });
+        const unconfirmedIds = unconfirmedRaces.map((r) => r.id);
+        if (unconfirmedIds.length > 0) {
+          await prisma.$transaction([
+            prisma.raceResult.deleteMany({
+              where: { raceId: { in: unconfirmedIds } },
+            }),
+            prisma.experienceHistory.deleteMany({
+              where: { raceId: { in: unconfirmedIds } },
+            }),
+          ]);
+        }
+      }
+
+      // 3. Recalcula integralmente a classificação da temporada a partir exclusivamente de provas HOMOLOGADAS
+      await recalculateSeasonStandings(seasonId);
+
+      await prisma.auditLog.create({
+        data: {
+          adminId,
+          actionType: "STANDINGS_RESET",
+          targetEntity: "Season",
+          targetId: seasonId,
+          summary: `Tabela de classificação e pontuações da temporada foram recalculadas e resetadas com base exclusivamente em provas homologadas.`,
+          reason: "Reset e recálculo manual da classificação e remoção de duplicatas pela regra ADMIN.",
+        },
+      });
+
+      invalidateAllServerCache();
+      invalidateCacheTags(["standings", "drivers", "teams", "sync", "races", "season"]);
+
+      return NextResponse.json({
+        success: true,
+        message: "Tabela de classificação recalculada e sincronizada com sucesso.",
+      });
     }
 
     if (action === "CREATE_CIRCUIT") {

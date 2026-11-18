@@ -1838,6 +1838,42 @@ export function AdminClient({
               Salvar Regulamento e Taxa
             </button>
           </form>
+
+          {/* Resetar / Recalcular Tabela Oficial (Exclusivo ADMIN) */}
+          <div className="mt-5 border-t border-motorsport-border pt-4">
+            <div className="mb-2 flex items-center justify-between">
+              <span className="text-xs font-bold uppercase tracking-wider text-rose-400">
+                Tabela de Classificação & Pontuação
+              </span>
+              <span className="rounded bg-rose-500/10 px-1.5 py-0.5 text-[10px] font-semibold text-rose-300">
+                Exclusivo ADMIN
+              </span>
+            </div>
+            <p className="mb-3 text-[11px] text-slate-400 leading-relaxed">
+              Recalcula a classificação oficial considerando exclusivamente provas homologadas, purga registros duplicados de pilotos/equipes e remove pontuações de corridas disparadas antes do tempo ou não homologadas.
+            </p>
+            <button
+              type="button"
+              disabled={loading}
+              onClick={() => {
+                const confirmed = window.confirm(
+                  `ATENÇÃO: Deseja recalcular e resetar a tabela de classificação oficial?\n\nEsta ação irá:\n1. Considerar apenas pontos de provas devidamente HOMOLOGADAS (provas não homologadas terão pontuação zerada).\n2. Purgar registros duplicados de pilotos ou equipes.\n3. Limpar resultados de corridas não homologadas disparadas antes do tempo.\n4. Atualizar o cache de todos os jogadores.\n\nDeseja continuar?`
+                );
+                if (!confirmed) return;
+                callAdminApi(
+                  {
+                    action: "RESET_CHAMPIONSHIP_STANDINGS",
+                    seasonId: season.id,
+                    cleanUnconfirmedRaces: true,
+                  },
+                  "Classificação recalculada, duplicatas removidas e pontuações resetadas com sucesso!"
+                );
+              }}
+              className="w-full rounded-xl border border-rose-500/40 bg-rose-500/10 py-2.5 text-xs font-bold uppercase text-rose-300 hover:bg-rose-500/20 transition-colors"
+            >
+              Resetar / Recalcular Tabela de Pontos
+            </button>
+          </div>
         </div>
         )}
 
