@@ -509,6 +509,205 @@ export async function homologateRaceResults(raceId: string, adminId: string) {
   invalidateCacheTags(["races", "standings", "drivers", "teams", "circuits", "sync"]);
 }
 
+/** Reverter Homologação de uma Corrida (Exclusivo ADMIN) */
+export async function revertRaceHomologation(raceId: string, adminId: string) {
+  const race = await prisma.race.findUnique({
+    where: { id: raceId },
+    select: {
+      id: true,
+      name: true,
+      status: true,
+      seasonId: true,
+      circuitId: true,
+      roundNumber: true,
+      results: {
+        where: { isFastestLap: true },
+        include: { driver: true },
+      },
+      circuit: {
+        select: {
+          id: true,
+          lapRecordTimeMs: true,
+          lapRecordDriverName: true,
+          lapRecordSeason: true,
+        },
+      },
+      season: {
+        select: {
+          id: true,
+          number: true,
+        },
+      },
+    },
+  });
+
+  if (!race) throw new Error("Corrida não encontrada.");
+  if (race.status !== "HOMOLOGATED") {
+    throw new Error("A corrida não está homologada para ter a homologação revertida.");
+  }
+
+  // 1. Busca os registros de histórico de experiência gerados por esta corrida
+  const expHistories = await prisma.experienceHistory.findMany({
+    where: { raceId: race.id },
+  });
+
+  const driverRollbacks = [];
+  for (const hist of expHistories) {
+    const driver = await prisma.driver.findUnique({
+      where: { id: hist.driverId },
+      select: { id: true, level: true, xp: true, availablePoints: true },
+    });
+    if (driver) {
+      driverRollbacks.push(
+        prisma.driver.update({
+          where: { id: driver.id },
+          data: {
+            level: hist.levelBefore,
+            xp: Math.max(0, driver.xp - hist.xpGained),
+            availablePoints: Math.max(0, driver.availablePoints - hist.pointsAwarded),
+          },
+        })
+      );
+    }
+  }
+
+  // 2. Se o recorde do circuito foi estabelecido nesta corrida, reverter
+  const fastest = race.results[0];
+  const shouldRevertLapRecord =
+    fastest &&
+    race.circuit.lapRecordDriverName === fastest.driver.name &&
+    race.circuit.lapRecordSeason === race.season.number;
+
+  await prisma.$transaction([
+    ...driverRollbacks,
+    prisma.experienceHistory.deleteMany({
+      where: { raceId: race.id },
+    }),
+    ...(shouldRevertLapRecord
+      ? [
+          prisma.circuit.update({
+            where: { id: race.circuitId },
+            data: {
+              lapRecordTimeMs: null,
+              lapRecordDriverName: null,
+              lapRecordSeason: null,
+            },
+          }),
+        ]
+      : []),
+    prisma.race.update({
+      where: { id: raceId },
+      data: { status: "COMPLETED" },
+    }),
+    prisma.auditLog.create({
+      data: {
+        adminId,
+        actionType: "RACE_UNHOMOLOGATE",
+        targetEntity: "Race",
+        targetId: raceId,
+        summary: `Homologação da etapa #${race.roundNumber} (${race.name}) foi revogada pela Administração.`,
+        reason: "Revogação manual da homologação pela regra ADMIN.",
+      },
+    }),
+  ]);
+
+  await recalculateSeasonStandings(race.seasonId);
+  invalidateCacheTags(["races", "standings", "drivers", "teams", "circuits", "sync"]);
+
+  return { success: true };
+}
+
+/** Remarcar Corrida (Exclusivo ADMIN): altera data/horário e opcionalmente reseta status para SCHEDULED */
+export async function rescheduleRace(
+  raceId: string,
+  adminId: string,
+  params: {
+    scheduledAt: Date;
+    resetToScheduled?: boolean;
+    name?: string;
+    weather?: string;
+  }
+) {
+  const race = await prisma.race.findUnique({
+    where: { id: raceId },
+    select: {
+      id: true,
+      name: true,
+      status: true,
+      seasonId: true,
+      roundNumber: true,
+      scheduledAt: true,
+    },
+  });
+
+  if (!race) throw new Error("Corrida não encontrada.");
+
+  // Se a corrida estiver homologada e o admin quiser resetar para agendada, desfaz homologação primeiro
+  if (race.status === "HOMOLOGATED" && params.resetToScheduled) {
+    await revertRaceHomologation(raceId, adminId);
+  }
+
+  const shouldReset = Boolean(params.resetToScheduled);
+
+  if (shouldReset) {
+    await prisma.$transaction([
+      prisma.raceResult.deleteMany({ where: { raceId } }),
+      prisma.raceEvent.deleteMany({ where: { raceId } }),
+      prisma.experienceHistory.deleteMany({ where: { raceId } }),
+      prisma.race.update({
+        where: { id: raceId },
+        data: {
+          scheduledAt: params.scheduledAt,
+          status: "SCHEDULED",
+          qualyResultsJson: null,
+          lapSnapshotsJson: null,
+          fastestLapDriverId: null,
+          fastestLapTimeMs: null,
+          suspensionReason: null,
+          ...(params.name ? { name: params.name.trim() } : {}),
+          ...(params.weather ? { weather: params.weather } : {}),
+        },
+      }),
+      prisma.auditLog.create({
+        data: {
+          adminId,
+          actionType: "RACE_RESCHEDULE",
+          targetEntity: "Race",
+          targetId: raceId,
+          summary: `Etapa #${race.roundNumber} (${race.name}) remarcada para ${params.scheduledAt.toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo" })} e status resetado para AGENDADA.`,
+          reason: "Remarcação oficial da etapa e reinício de simulação pela regra ADMIN.",
+        },
+      }),
+    ]);
+    await recalculateSeasonStandings(race.seasonId);
+  } else {
+    await prisma.$transaction([
+      prisma.race.update({
+        where: { id: raceId },
+        data: {
+          scheduledAt: params.scheduledAt,
+          ...(params.name ? { name: params.name.trim() } : {}),
+          ...(params.weather ? { weather: params.weather } : {}),
+        },
+      }),
+      prisma.auditLog.create({
+        data: {
+          adminId,
+          actionType: "RACE_RESCHEDULE",
+          targetEntity: "Race",
+          targetId: raceId,
+          summary: `Etapa #${race.roundNumber} (${race.name}) remarcada para ${params.scheduledAt.toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo" })}.`,
+          reason: "Alteração da data/horário oficial da prova pela regra ADMIN.",
+        },
+      }),
+    ]);
+  }
+
+  invalidateCacheTags(["races", "standings", "drivers", "teams", "circuits", "sync"]);
+
+  return { success: true };
+}
+
 /** Etapa Administrativa 4: Aplicar Punição ou Correção Auditada */
 export async function applyRacePenalty(params: {
   raceId: string;

@@ -298,6 +298,7 @@ export function AdminClient({
   const [editRaceName, setEditRaceName] = useState("");
   const [editRaceScheduledAt, setEditRaceScheduledAt] = useState("");
   const [editRaceWeather, setEditRaceWeather] = useState("DRY");
+  const [editRaceResetToScheduled, setEditRaceResetToScheduled] = useState(false);
 
   // Estado de Capa de Pistas / Circuitos
   const [selectedCircuitForImage, setSelectedCircuitForImage] = useState(
@@ -1336,12 +1337,25 @@ export function AdminClient({
                     </td>
                     <td className="py-3 font-mono text-[11px] text-slate-300">
                       {isEditing ? (
-                        <input
-                          type="datetime-local"
-                          value={editRaceScheduledAt}
-                          onChange={(e) => setEditRaceScheduledAt(e.target.value)}
-                          className="rounded border border-motorsport-border bg-[#08090E] px-2 py-1 text-xs text-white"
-                        />
+                        <div className="space-y-1">
+                          <input
+                            type="datetime-local"
+                            value={editRaceScheduledAt}
+                            onChange={(e) => setEditRaceScheduledAt(e.target.value)}
+                            className="rounded border border-motorsport-border bg-[#08090E] px-2 py-1 text-xs text-white"
+                          />
+                          {isAdmin && r.status !== "SCHEDULED" && (
+                            <label className="flex items-center gap-1.5 text-[10px] font-semibold text-amber-300 cursor-pointer">
+                              <input
+                                type="checkbox"
+                                checked={editRaceResetToScheduled}
+                                onChange={(e) => setEditRaceResetToScheduled(e.target.checked)}
+                                className="rounded border-amber-500/40 bg-[#08090E] text-amber-500 focus:ring-0"
+                              />
+                              <span>Resetar para AGENDADA (limpar simulação)</span>
+                            </label>
+                          )}
+                        </div>
                       ) : (
                         new Date(r.scheduledAt).toLocaleString("pt-BR", {
                           dateStyle: "short",
@@ -1388,6 +1402,12 @@ export function AdminClient({
                           <>
                             <button
                               onClick={() => {
+                                if (editRaceResetToScheduled) {
+                                  const confirmed = window.confirm(
+                                    `ATENÇÃO: Ao remarcar e resetar a etapa #${r.roundNumber} (${r.name}), todos os resultados e eventos da simulação prematura serão apagados, e a homologação (se houver) será revertida.\n\nDeseja confirmar a remarcação?`
+                                  );
+                                  if (!confirmed) return;
+                                }
                                 callAdminApi(
                                   {
                                     action: "UPDATE_RACE",
@@ -1397,8 +1417,9 @@ export function AdminClient({
                                       ? new Date(editRaceScheduledAt).toISOString()
                                       : undefined,
                                     weather: editRaceWeather,
+                                    resetToScheduled: editRaceResetToScheduled,
                                   },
-                                  `Etapa ${r.name} atualizada com sucesso!`
+                                  `Etapa ${r.name} remarcada com sucesso!`
                                 );
                                 setEditingRaceId(null);
                               }}
@@ -1505,27 +1526,52 @@ export function AdminClient({
                               </button>
                             )}
 
-                            <button
-                              onClick={() => {
-                                setEditingRaceId(r.id);
-                                setEditRaceName(r.name);
-                                setEditRaceWeather(r.weather);
-                                const d = new Date(r.scheduledAt);
-                                const localIso = new Date(
-                                  d.getTime() - d.getTimezoneOffset() * 60000
-                                )
-                                  .toISOString()
-                                  .slice(0, 16);
-                                setEditRaceScheduledAt(localIso);
-                              }}
-                              title="Trocar data, horário ou nome da corrida"
-                              className="inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-800 px-2 py-1 text-[11px] font-semibold text-slate-300 hover:text-white"
-                            >
-                              <Edit2 className="h-3 w-3" />
-                              <span>Editar</span>
-                            </button>
+                            {/* Botão Tirar Homologação (Exclusivo ADMIN) */}
+                            {isAdmin && r.status === "HOMOLOGATED" && (
+                              <button
+                                onClick={() => {
+                                  const confirmed = window.confirm(
+                                    `ATENÇÃO: Deseja realmente TIRAR A HOMOLOGAÇÃO da etapa #${r.roundNumber} (${r.name})?\n\nEsta ação irá:\n1. Reverter a experiência (XP) e níveis creditados aos pilotos nesta prova.\n2. Devolver a corrida ao status COMPLETED.\n3. Recalcular a pontuação do campeonato.\n\nDeseja continuar?`
+                                  );
+                                  if (!confirmed) return;
+                                  callAdminApi(
+                                    { action: "REVERT_HOMOLOGATION", raceId: r.id },
+                                    `Homologação da etapa ${r.name} revogada com sucesso!`
+                                  );
+                                }}
+                                disabled={loading}
+                                title="Revogar homologação oficial da prova e reverter XP (Exclusivo ADMIN)"
+                                className="rounded-lg border border-amber-500/50 bg-amber-500/15 px-2.5 py-1 text-[11px] font-bold text-amber-300 hover:bg-amber-500/30"
+                              >
+                                Tirar Homologação
+                              </button>
+                            )}
 
-                            {r.status !== "HOMOLOGATED" && (
+                            {/* Botão Remarcar / Editar (Exclusivo ADMIN) */}
+                            {isAdmin && (
+                              <button
+                                onClick={() => {
+                                  setEditingRaceId(r.id);
+                                  setEditRaceName(r.name);
+                                  setEditRaceWeather(r.weather);
+                                  setEditRaceResetToScheduled(false);
+                                  const d = new Date(r.scheduledAt);
+                                  const localIso = new Date(
+                                    d.getTime() - d.getTimezoneOffset() * 60000
+                                  )
+                                    .toISOString()
+                                    .slice(0, 16);
+                                  setEditRaceScheduledAt(localIso);
+                                }}
+                                title="Remarcar data, horário ou editar parâmetros da corrida (Exclusivo ADMIN)"
+                                className="inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-800 px-2 py-1 text-[11px] font-semibold text-slate-300 hover:text-white"
+                              >
+                                <Edit2 className="h-3 w-3" />
+                                <span>Remarcar</span>
+                              </button>
+                            )}
+
+                            {isAdmin && r.status !== "HOMOLOGATED" && (
                               <button
                                 onClick={() => {
                                   if (

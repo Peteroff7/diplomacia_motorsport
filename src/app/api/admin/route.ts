@@ -7,6 +7,8 @@ import {
   executeRaceSimulation,
   homologateRaceResults,
   prepareRaceQualifying,
+  revertRaceHomologation,
+  rescheduleRace,
   suspendRace,
 } from "@/lib/race-service";
 import { recalculateSeasonStandings } from "@/lib/standings";
@@ -32,6 +34,11 @@ const ADMIN_ONLY_ACTIONS = [
   "SET_USER_ROLE",
   "CREATE_EDITOR_ACCOUNT",
   "RESET_USER_PASSWORD",
+  "REVERT_HOMOLOGATION",
+  "RESCHEDULE_RACE",
+  "UPDATE_RACE",
+  "UPDATE_RACE_CONFIG",
+  "DELETE_RACE",
 ];
 
 export async function POST(req: NextRequest) {
@@ -553,6 +560,12 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ success: true });
     }
 
+    if (action === "REVERT_HOMOLOGATION") {
+      const { raceId } = body;
+      await revertRaceHomologation(raceId, adminId);
+      return NextResponse.json({ success: true });
+    }
+
     if (action === "SUSPEND_RACE") {
       const { raceId, reason } = body;
       if (!reason || String(reason).trim().length < 5) {
@@ -763,20 +776,13 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ success: true, race: newRace });
     }
 
-    if (action === "UPDATE_RACE") {
-      const { raceId, name, scheduledAt, weather } = body;
+    if (action === "UPDATE_RACE" || action === "RESCHEDULE_RACE") {
+      const { raceId, name, scheduledAt, weather, resetToScheduled } = body;
       const race = await prisma.race.findUnique({ where: { id: raceId } });
       if (!race) {
         return NextResponse.json(
           { error: "Corrida não encontrada." },
           { status: 404 }
-        );
-      }
-
-      if (race.status === "HOMOLOGATED") {
-        return NextResponse.json(
-          { error: "Corridas já homologadas não podem ter data, horário ou parâmetros alterados." },
-          { status: 400 }
         );
       }
 
@@ -791,29 +797,25 @@ export async function POST(req: NextRequest) {
         }
       }
 
-      const updated = await prisma.race.update({
-        where: { id: raceId },
-        data: {
-          ...(name ? { name: String(name).trim() } : {}),
-          ...(parsedScheduledAt ? { scheduledAt: parsedScheduledAt } : {}),
-          ...(weather ? { weather } : {}),
-        },
-      });
+      if (parsedScheduledAt || resetToScheduled) {
+        await rescheduleRace(raceId, adminId, {
+          scheduledAt: parsedScheduledAt || race.scheduledAt,
+          resetToScheduled: Boolean(resetToScheduled),
+          name: name ? String(name).trim() : undefined,
+          weather: weather || undefined,
+        });
+      } else {
+        await prisma.race.update({
+          where: { id: raceId },
+          data: {
+            ...(name ? { name: String(name).trim() } : {}),
+            ...(weather ? { weather } : {}),
+          },
+        });
+        invalidateCacheTags(["races", "sync", "circuits", "standings"]);
+      }
 
-      await prisma.auditLog.create({
-        data: {
-          adminId,
-          actionType: "SEASON_CONFIG",
-          targetEntity: "Race",
-          targetId: race.id,
-          summary: `Etapa #${race.roundNumber} (${race.name}) atualizada: data/hora=${updated.scheduledAt.toISOString()} | clima=${updated.weather}.`,
-          reason: "Alteração de data/horário ou parâmetros da corrida pela Administração.",
-        },
-      });
-
-      invalidateCacheTags(["races", "sync", "circuits", "standings"]);
-
-      return NextResponse.json({ success: true, race: updated });
+      return NextResponse.json({ success: true });
     }
 
     if (action === "DELETE_RACE") {

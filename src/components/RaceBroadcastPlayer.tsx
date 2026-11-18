@@ -256,7 +256,11 @@ export function RaceBroadcastPlayer({
   }, [isPlaying, speedMs, hasBroadcast, liveSnapshots.length]);
 
   async function runRaceControlAction(
-    action: "PREPARE_QUALY" | "SIMULATE_RACE" | "HOMOLOGATE_RACE"
+    action:
+      | "PREPARE_QUALY"
+      | "SIMULATE_RACE"
+      | "HOMOLOGATE_RACE"
+      | "REVERT_HOMOLOGATION"
   ) {
     setActionError("");
     let forceEarlier = false;
@@ -447,10 +451,28 @@ export function RaceBroadcastPlayer({
           )}
 
           {liveStatus === "HOMOLOGATED" && (
-            <span className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-500/40 bg-emerald-500/15 px-3 py-1.5 text-xs font-bold text-emerald-300">
-              <CheckCircle2 className="h-4 w-4" />
-              Prova Oficial Homologada
-            </span>
+            <div className="flex items-center gap-2">
+              <span className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-500/40 bg-emerald-500/15 px-3 py-1.5 text-xs font-bold text-emerald-300">
+                <CheckCircle2 className="h-4 w-4" />
+                Prova Oficial Homologada
+              </span>
+              {isAdmin && (
+                <button
+                  onClick={() => {
+                    const confirmed = window.confirm(
+                      `ATENÇÃO: Deseja realmente TIRAR A HOMOLOGAÇÃO desta etapa (${raceName})?\n\nEsta ação irá reverter a experiência (XP) e níveis creditados aos pilotos e devolver a corrida ao status COMPLETED.`
+                    );
+                    if (!confirmed) return;
+                    runRaceControlAction("REVERT_HOMOLOGATION");
+                  }}
+                  disabled={actionLoading}
+                  title="Revogar homologação oficial da prova e reverter XP (Exclusivo ADMIN)"
+                  className="rounded-xl border border-amber-500/50 bg-amber-500/15 px-3 py-1.5 text-xs font-bold text-amber-300 hover:bg-amber-500/30 disabled:opacity-50"
+                >
+                  {actionLoading ? "Revogando..." : "Tirar Homologação"}
+                </button>
+              )}
+            </div>
           )}
         </div>
       </div>
