@@ -244,7 +244,8 @@ export function simulateRace(
   }
 
   // Etapa 1: Preparação dos Carros e Estratégia Inicial
-  const states: ActiveCarState[] = qualifying.map((q) => {
+  const validQualifying = qualifying.filter((q) => driversById.has(q.driverId));
+  const states: ActiveCarState[] = validQualifying.map((q) => {
     const driver = driversById.get(q.driverId)!;
     const car: SimCar = carsByTeamId[driver.teamId] ?? {
       teamId: driver.teamId,

@@ -244,6 +244,142 @@ export async function prepareRaceQualifying(
   return qualifying;
 }
 
+/**
+ * Adiciona novos pilotos inscritos / aprovados às últimas colocações do grid de largada.
+ * Válido apenas quando o grid já foi definido (status === "QUALIFYING_READY").
+ * Exclusivo para ADMINISTRADOR.
+ */
+export async function addEligibleDriversToQualifyingGrid(
+  raceId: string,
+  adminId: string,
+  options?: { specificDriverIds?: string[] }
+) {
+  const race = await prisma.race.findUnique({
+    where: { id: raceId },
+    select: {
+      id: true,
+      name: true,
+      status: true,
+      seasonId: true,
+      qualyResultsJson: true,
+      roundNumber: true,
+    },
+  });
+
+  if (!race) throw new Error("Corrida não encontrada.");
+
+  if (race.status !== "QUALIFYING_READY") {
+    throw new Error(
+      "O grid de largada só pode ser complementado quando a prova estiver com o status 'Grid Definido' (QUALIFYING_READY)."
+    );
+  }
+
+  const existingQualy: QualifyingEntry[] = race.qualyResultsJson
+    ? JSON.parse(race.qualyResultsJson)
+    : [];
+
+  const existingDriverIds = new Set(existingQualy.map((q) => q.driverId));
+
+  // Busca todos os pilotos elegíveis atuais (escuderias aprovadas e pilotos titulares)
+  const simInput = await buildSimulationInput(raceId);
+  const eligibleDrivers = simInput.drivers;
+
+  // Filtra apenas os que ainda NÃO estão no grid
+  let missingDrivers = eligibleDrivers.filter(
+    (d) => !existingDriverIds.has(d.id)
+  );
+
+  if (options?.specificDriverIds && options.specificDriverIds.length > 0) {
+    const filterSet = new Set(options.specificDriverIds);
+    missingDrivers = missingDrivers.filter((d) => filterSet.has(d.id));
+  }
+
+  if (missingDrivers.length === 0) {
+    return {
+      addedCount: 0,
+      addedDrivers: [],
+      message:
+        "Todos os pilotos titulares elegíveis já estão presentes no grid de largada desta etapa.",
+      qualifying: existingQualy,
+    };
+  }
+
+  // Ordena os novos pilotos por número para consistência
+  missingDrivers.sort((a, b) => a.number - b.number);
+
+  // Calcula o tempo base de largada do fundo do grid
+  const poleTime = existingQualy[0]?.qualyTimeMs || 75000;
+  const lastTime =
+    existingQualy[existingQualy.length - 1]?.qualyTimeMs || poleTime + 2000;
+
+  let currentPos = existingQualy.length + 1;
+  const addedEntries: QualifyingEntry[] = [];
+
+  for (let i = 0; i < missingDrivers.length; i++) {
+    const d = missingDrivers[i];
+    // Adiciona ~320ms acumulados para cada posição ao fundo do grid
+    const qualyTimeMs = lastTime + (i + 1) * 320;
+    const gapToPoleMs = qualyTimeMs - poleTime;
+    const sector1Ms = Math.round(qualyTimeMs * 0.285);
+    const sector2Ms = Math.round(qualyTimeMs * 0.415);
+    const sector3Ms = qualyTimeMs - sector1Ms - sector2Ms;
+
+    const entry: QualifyingEntry = {
+      position: currentPos++,
+      driverId: d.id,
+      driverName: d.name,
+      driverCode: d.code,
+      driverNumber: d.number,
+      teamId: d.teamId,
+      teamName: d.teamName,
+      teamColor: d.teamColor,
+      qualyTimeMs,
+      gapToPoleMs,
+      sector1Ms,
+      sector2Ms,
+      sector3Ms,
+      compound: "MEDIUM",
+    };
+
+    existingQualy.push(entry);
+    addedEntries.push(entry);
+  }
+
+  // Atualiza no banco com transação e registra log de auditoria
+  await prisma.$transaction([
+    prisma.race.update({
+      where: { id: raceId },
+      data: {
+        qualyResultsJson: JSON.stringify(existingQualy),
+      },
+    }),
+    prisma.auditLog.create({
+      data: {
+        adminId,
+        actionType: "RACE_GRID_UPDATE",
+        targetEntity: "Race",
+        targetId: raceId,
+        summary: `${addedEntries.length} novo(s) piloto(s) adicionado(s) às últimas posições do grid da etapa #${race.roundNumber} (${race.name}): ${addedEntries.map((e) => `${e.driverName} (#${e.driverNumber}, P${e.position})`).join(", ")}.`,
+        reason: "Inclusão de novos pilotos inscritos nas últimas colocações do grid pela regra ADMIN.",
+      },
+    }),
+  ]);
+
+  invalidateCacheTags(["races", "sync", "circuits", "standings"]);
+
+  return {
+    addedCount: addedEntries.length,
+    addedDrivers: addedEntries.map((e) => ({
+      driverName: e.driverName,
+      position: e.position,
+      driverNumber: e.driverNumber,
+      teamName: e.teamName,
+    })),
+    message: `${addedEntries.length} novo(s) piloto(s) adicionado(s) com sucesso às últimas posições do grid!`,
+    qualifying: existingQualy,
+  };
+}
+
 /** Etapa Administrativa 2: Simular Corrida Volta a Volta no Servidor */
 export async function executeRaceSimulation(
   raceId: string,

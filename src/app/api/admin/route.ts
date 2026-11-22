@@ -7,6 +7,7 @@ import {
   executeRaceSimulation,
   homologateRaceResults,
   prepareRaceQualifying,
+  addEligibleDriversToQualifyingGrid,
   revertRaceHomologation,
   rescheduleRace,
   suspendRace,
@@ -41,6 +42,7 @@ const ADMIN_ONLY_ACTIONS = [
   "CREATE_RACE",
   "DELETE_RACE",
   "RESET_CHAMPIONSHIP_STANDINGS",
+  "ADD_DRIVERS_TO_GRID",
 ];
 
 export async function POST(req: NextRequest) {
@@ -543,6 +545,17 @@ export async function POST(req: NextRequest) {
         forceEarlier: Boolean(forceEarlier),
       });
       return NextResponse.json({ success: true, qualifying: qualy });
+    }
+
+    if (action === "ADD_DRIVERS_TO_GRID") {
+      const { raceId, specificDriverIds } = body;
+      const result = await addEligibleDriversToQualifyingGrid(raceId, adminId, {
+        specificDriverIds,
+      });
+      return NextResponse.json({
+        success: true,
+        ...result,
+      });
     }
 
     if (action === "SIMULATE_RACE") {

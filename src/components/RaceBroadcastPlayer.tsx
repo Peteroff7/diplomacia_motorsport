@@ -26,6 +26,7 @@ import {
   Sun,
   Wifi,
   Sparkles,
+  UserPlus,
 } from "lucide-react";
 import {
   Race2DTrackViewer,
@@ -261,9 +262,17 @@ export function RaceBroadcastPlayer({
       | "SIMULATE_RACE"
       | "HOMOLOGATE_RACE"
       | "REVERT_HOMOLOGATION"
+      | "ADD_DRIVERS_TO_GRID"
   ) {
     setActionError("");
     let forceEarlier = false;
+
+    if (action === "ADD_DRIVERS_TO_GRID") {
+      const confirmed = window.confirm(
+        "Deseja verificar e adicionar novos pilotos inscritos às últimas colocações do grid de largada?\n\nPilotos titulares de escuderias aprovadas que não estavam na classificação serão incluídos no final do grid sem alterar quem já se qualificou."
+      );
+      if (!confirmed) return;
+    }
 
     if (action === "PREPARE_QUALY" || action === "SIMULATE_RACE") {
       const scheduledMs = scheduledAt ? new Date(scheduledAt).getTime() : 0;
@@ -294,6 +303,12 @@ export function RaceBroadcastPlayer({
       if (!res.ok) {
         setActionError(data.error || "Falha ao executar ação.");
       } else {
+        if (action === "ADD_DRIVERS_TO_GRID") {
+          if (data.qualifying) {
+            setLiveQualifying(data.qualifying);
+          }
+          alert(data.message || "Grid atualizado com sucesso!");
+        }
         if (action === "SIMULATE_RACE") {
           setActiveTab("BROADCAST");
           setCurrentLapIdx(0);
@@ -418,6 +433,20 @@ export function RaceBroadcastPlayer({
               className="rounded-xl bg-amber-500 px-4 py-2 text-xs font-bold uppercase text-black hover:bg-amber-400 disabled:opacity-50"
             >
               {actionLoading ? "Processando..." : "1. Preparar Classificação"}
+            </button>
+          )}
+
+          {isAdmin && liveStatus === "QUALIFYING_READY" && (
+            <button
+              onClick={() => runRaceControlAction("ADD_DRIVERS_TO_GRID")}
+              disabled={actionLoading}
+              title="Adicionar novos pilotos inscritos às últimas posições do grid"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-cyan-500/50 bg-cyan-500/20 px-3.5 py-2 text-xs font-bold uppercase text-cyan-300 hover:bg-cyan-500/30 disabled:opacity-50"
+            >
+              <UserPlus className="h-4 w-4" />
+              <span>
+                {actionLoading ? "Atualizando Grid..." : "+ Pilotos ao Grid"}
+              </span>
             </button>
           )}
 

@@ -50,6 +50,7 @@ import {
   Search,
   Lock,
   RefreshCw,
+  UserPlus,
 } from "lucide-react";
 
 interface AdminTeamRequestRow {
@@ -1473,6 +1474,31 @@ export function AdminClient({
                                 className="rounded-lg border border-amber-500/40 bg-amber-500/15 px-2.5 py-1 text-[11px] font-bold text-amber-300 hover:bg-amber-500/25"
                               >
                                 Qualy
+                              </button>
+                            )}
+
+                            {/* Botão Adicionar Novos Pilotos ao Grid (Exclusivo ADMIN quando o status for QUALIFYING_READY) */}
+                            {isAdmin && r.status === "QUALIFYING_READY" && (
+                              <button
+                                onClick={() => {
+                                  const confirmed = window.confirm(
+                                    `Deseja verificar e adicionar novos pilotos inscritos às últimas colocações do grid da etapa #${r.roundNumber} (${r.name})?\n\nEsta ação irá:\n1. Buscar pilotos titulares de escuderias aprovadas que não constam no grid atual.\n2. Alocá-los nas últimas posições sem alterar quem já se qualificou.\n3. Atualizar a lista oficial do grid de largada.\n\nDeseja continuar?`
+                                  );
+                                  if (!confirmed) return;
+                                  callAdminApi(
+                                    {
+                                      action: "ADD_DRIVERS_TO_GRID",
+                                      raceId: r.id,
+                                    },
+                                    `Grid da etapa ${r.name} atualizado com novos pilotos!`
+                                  );
+                                }}
+                                disabled={loading}
+                                title="Adicionar novos pilotos inscritos às últimas colocações do grid (Exclusivo ADMIN)"
+                                className="inline-flex items-center gap-1 rounded-lg border border-cyan-500/50 bg-cyan-500/15 px-2 py-1 text-[11px] font-bold text-cyan-300 hover:bg-cyan-500/30"
+                              >
+                                <UserPlus className="h-3 w-3" />
+                                <span>+ Pilotos Grid</span>
                               </button>
                             )}
 
