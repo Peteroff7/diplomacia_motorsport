@@ -22,6 +22,7 @@ import {
 } from "@/lib/sponsors";
 import { invalidateAllServerCache, invalidateCacheTags } from "@/lib/server-cache";
 import { getCircuitLayout } from "@/lib/circuit-layouts";
+import { parseBrazilDatetimeLocal } from "@/lib/timezone";
 
 const ADMIN_ONLY_ACTIONS = [
   "AUTHORIZE_TEAM_REQUEST",
@@ -636,8 +637,8 @@ export async function POST(req: NextRequest) {
 
       let parsedScheduledAt: Date | undefined = undefined;
       if (scheduledAt !== undefined && scheduledAt !== null && scheduledAt !== "") {
-        parsedScheduledAt = new Date(scheduledAt);
-        if (isNaN(parsedScheduledAt.getTime())) {
+        parsedScheduledAt = parseBrazilDatetimeLocal(scheduledAt);
+        if (!parsedScheduledAt) {
           return NextResponse.json(
             { error: "Data/horário agendado inválido." },
             { status: 400 }
@@ -870,8 +871,8 @@ export async function POST(req: NextRequest) {
 
       let parsedScheduledAt = new Date();
       if (scheduledAt) {
-        const d = new Date(scheduledAt);
-        if (!isNaN(d.getTime())) {
+        const d = parseBrazilDatetimeLocal(scheduledAt);
+        if (d) {
           parsedScheduledAt = d;
         }
       }
@@ -917,8 +918,8 @@ export async function POST(req: NextRequest) {
 
       let parsedScheduledAt: Date | undefined = undefined;
       if (scheduledAt !== undefined && scheduledAt !== null && scheduledAt !== "") {
-        parsedScheduledAt = new Date(scheduledAt);
-        if (isNaN(parsedScheduledAt.getTime())) {
+        parsedScheduledAt = parseBrazilDatetimeLocal(scheduledAt);
+        if (!parsedScheduledAt) {
           return NextResponse.json(
             { error: "Data/horário agendado inválido." },
             { status: 400 }

@@ -6,6 +6,7 @@ import { DynamicSection } from "@/components/DynamicSection";
 import { SponsorBannerDisplay } from "@/components/SponsorBannerDisplay";
 import { getSponsors } from "@/lib/sponsors";
 import { getCachedActiveSeason, getOrSetCache } from "@/lib/server-cache";
+import { formatBrazilDateTime } from "@/lib/timezone";
 import {
   Flag,
   Trophy,
@@ -397,15 +398,12 @@ export default async function HomePage() {
                 <div className="flex items-center justify-between text-xs text-slate-400">
                   <span className="flex items-center gap-1.5">
                     <Calendar className="h-3.5 w-3.5 text-slate-400" />
-                    {new Date(nextRace.scheduledAt).toLocaleDateString(
-                      "pt-BR",
-                      {
-                        day: "2-digit",
-                        month: "short",
-                        hour: "2-digit",
-                        minute: "2-digit",
-                      }
-                    )}
+                    {formatBrazilDateTime(nextRace.scheduledAt, {
+                      day: "2-digit",
+                      month: "short",
+                      hour: "2-digit",
+                      minute: "2-digit",
+                    })}
                   </span>
                   <Link
                     href={`/races/${nextRace.id}`}

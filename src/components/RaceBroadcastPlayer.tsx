@@ -13,6 +13,7 @@ import {
   RaceRealtimeClient,
   RealtimeRaceEvent,
 } from "@/lib/realtime-client";
+import { formatBrazilDateTime } from "@/lib/timezone";
 import {
   Play,
   Pause,
@@ -277,7 +278,7 @@ export function RaceBroadcastPlayer({
     if (action === "PREPARE_QUALY" || action === "SIMULATE_RACE") {
       const scheduledMs = scheduledAt ? new Date(scheduledAt).getTime() : 0;
       if (scheduledMs > Date.now()) {
-        const formatted = new Date(scheduledMs).toLocaleString("pt-BR", {
+        const formatted = formatBrazilDateTime(scheduledMs, {
           dateStyle: "short",
           timeStyle: "short",
         });

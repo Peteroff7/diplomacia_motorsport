@@ -6,6 +6,7 @@ import { DynamicSection } from "@/components/DynamicSection";
 import { SponsorBannerDisplay } from "@/components/SponsorBannerDisplay";
 import { getSponsors } from "@/lib/sponsors";
 import { getCachedActiveSeason, getOrSetCache } from "@/lib/server-cache";
+import { formatBrazilDateTime } from "@/lib/timezone";
 import {
   Calendar,
   Radio,
@@ -220,16 +221,13 @@ export default async function RacesCalendarPage() {
                       <span className="flex items-center gap-1.5">
                         <Calendar className="h-3.5 w-3.5 text-slate-400" />
                         Programada para{" "}
-                        {new Date(race.scheduledAt).toLocaleDateString(
-                          "pt-BR",
-                          {
-                            day: "2-digit",
-                            month: "short",
-                            year: "numeric",
-                            hour: "2-digit",
-                            minute: "2-digit",
-                          }
-                        )}
+                        {formatBrazilDateTime(race.scheduledAt, {
+                          day: "2-digit",
+                          month: "short",
+                          year: "numeric",
+                          hour: "2-digit",
+                          minute: "2-digit",
+                        })}
                       </span>
                     </div>
                   )}

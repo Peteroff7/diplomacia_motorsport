@@ -14,6 +14,7 @@ import { SponsorBannerDisplay } from "@/components/SponsorBannerDisplay";
 import { getSponsors } from "@/lib/sponsors";
 import { LapSnapshot, QualifyingEntry, WeatherCondition } from "@/engine/types";
 import { generateCircuitRecommendations } from "@/engine/strategy-recommender";
+import { formatBrazilDate } from "@/lib/timezone";
 import { ArrowLeft, MapPin, Calendar } from "lucide-react";
 
 export const dynamic = "force-dynamic";
@@ -227,7 +228,7 @@ export default async function RaceDetailPage({
               </span>
               <span className="flex items-center gap-1">
                 <Calendar className="h-3.5 w-3.5 text-slate-400" />
-                {new Date(race.scheduledAt).toLocaleDateString("pt-BR", {
+                {formatBrazilDate(race.scheduledAt, {
                   day: "2-digit",
                   month: "long",
                   year: "numeric",

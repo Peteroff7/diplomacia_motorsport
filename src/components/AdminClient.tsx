@@ -6,6 +6,11 @@ import { useRouter } from "next/navigation";
 import { invalidatePersistentCache } from "@/lib/persistent-cache";
 import { getTeamFontColorHex } from "@/lib/car-visuals";
 import {
+  formatBrazilDateTime,
+  toBrazilDatetimeLocal,
+  parseBrazilDatetimeLocal,
+} from "@/lib/timezone";
+import {
   SponsorBanner,
   SponsorSlot,
   SPONSOR_SLOT_LABELS,
@@ -1359,7 +1364,7 @@ export function AdminClient({
                           )}
                         </div>
                       ) : (
-                        new Date(r.scheduledAt).toLocaleString("pt-BR", {
+                        formatBrazilDateTime(r.scheduledAt, {
                           dateStyle: "short",
                           timeStyle: "short",
                         })
@@ -1416,7 +1421,7 @@ export function AdminClient({
                                     raceId: r.id,
                                     name: editRaceName,
                                     scheduledAt: editRaceScheduledAt
-                                      ? new Date(editRaceScheduledAt).toISOString()
+                                      ? parseBrazilDatetimeLocal(editRaceScheduledAt)?.toISOString()
                                       : undefined,
                                     weather: editRaceWeather,
                                     resetToScheduled: editRaceResetToScheduled,
@@ -1449,12 +1454,13 @@ export function AdminClient({
                                     new Date(r.scheduledAt).getTime() > Date.now();
                                   let forceEarlier = false;
                                   if (isEarlier) {
-                                    const formatted = new Date(
-                                      r.scheduledAt
-                                    ).toLocaleString("pt-BR", {
-                                      dateStyle: "short",
-                                      timeStyle: "short",
-                                    });
+                                    const formatted = formatBrazilDateTime(
+                                      r.scheduledAt,
+                                      {
+                                        dateStyle: "short",
+                                        timeStyle: "short",
+                                      }
+                                    );
                                     const confirmed = window.confirm(
                                       `ATENÇÃO: A etapa ${r.name} está agendada para ${formatted}.\n\nDeseja realmente antecipar e processar a classificação oficial antes do horário previsto?`
                                     );
@@ -1510,12 +1516,13 @@ export function AdminClient({
                                     new Date(r.scheduledAt).getTime() > Date.now();
                                   let forceEarlier = false;
                                   if (isEarlier) {
-                                    const formatted = new Date(
-                                      r.scheduledAt
-                                    ).toLocaleString("pt-BR", {
-                                      dateStyle: "short",
-                                      timeStyle: "short",
-                                    });
+                                    const formatted = formatBrazilDateTime(
+                                      r.scheduledAt,
+                                      {
+                                        dateStyle: "short",
+                                        timeStyle: "short",
+                                      }
+                                    );
                                     const confirmed = window.confirm(
                                       `ATENÇÃO: A corrida ${r.name} está agendada para ${formatted}.\n\nDeseja realmente antecipar e DISPARAR a largada antes do horário previsto?`
                                     );
@@ -1582,13 +1589,7 @@ export function AdminClient({
                                   setEditRaceName(r.name);
                                   setEditRaceWeather(r.weather);
                                   setEditRaceResetToScheduled(false);
-                                  const d = new Date(r.scheduledAt);
-                                  const localIso = new Date(
-                                    d.getTime() - d.getTimezoneOffset() * 60000
-                                  )
-                                    .toISOString()
-                                    .slice(0, 16);
-                                  setEditRaceScheduledAt(localIso);
+                                  setEditRaceScheduledAt(toBrazilDatetimeLocal(r.scheduledAt));
                                 }}
                                 title="Remarcar data, horário ou editar parâmetros da corrida (Exclusivo ADMIN)"
                                 className="inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-800 px-2 py-1 text-[11px] font-semibold text-slate-300 hover:text-white"
@@ -1932,7 +1933,7 @@ export function AdminClient({
                     weather: newRaceWeather,
                     roundNumber: selectedRound,
                     scheduledAt: newRaceScheduledAt
-                      ? new Date(newRaceScheduledAt).toISOString()
+                      ? parseBrazilDatetimeLocal(newRaceScheduledAt)?.toISOString()
                       : undefined,
                   },
                   `Etapa #${selectedRound} (${newRaceName}) adicionada ao calendário!`
