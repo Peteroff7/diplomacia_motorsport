@@ -322,6 +322,44 @@ export function RaceBroadcastPlayer({
     }
   }
 
+  async function handleRemoveDriverFromGrid(
+    driverId: string,
+    driverNumber: number,
+    driverName: string
+  ) {
+    const confirmed = window.confirm(
+      `Deseja realmente remover o piloto #${driverNumber} ${driverName} do grid de largada desta etapa?\n\nAs posições dos demais pilotos atrás dele serão reordenadas automaticamente.`
+    );
+    if (!confirmed) return;
+
+    setActionLoading(true);
+    try {
+      const res = await fetch("/api/admin", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "REMOVE_DRIVER_FROM_GRID",
+          raceId,
+          driverId,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        alert(data.error || "Falha ao remover piloto do grid.");
+      } else {
+        if (data.qualifying) {
+          setLiveQualifying(data.qualifying);
+        }
+        alert(
+          `Piloto #${driverNumber} ${driverName} removido do grid com sucesso!`
+        );
+        router.refresh();
+      }
+    } finally {
+      setActionLoading(false);
+    }
+  }
+
   const currentSnapshot: LapSnapshot | null = hasBroadcast
     ? liveSnapshots[Math.min(currentLapIdx, liveSnapshots.length - 1)]
     : null;
@@ -929,6 +967,9 @@ export function RaceBroadcastPlayer({
                     <th className="py-2.5 text-right">Setor 3</th>
                     <th className="py-2.5 text-right">Tempo Rápido</th>
                     <th className="py-2.5 pr-3 text-right">Dif. Pole</th>
+                    {isAdmin && liveStatus === "QUALIFYING_READY" && (
+                      <th className="py-2.5 pr-3 text-center">Ações</th>
+                    )}
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-motorsport-border/60 font-mono">
@@ -969,6 +1010,25 @@ export function RaceBroadcastPlayer({
                           ? "POLE"
                           : `+${(q.gapToPoleMs / 1000).toFixed(3)}s`}
                       </td>
+                      {isAdmin && liveStatus === "QUALIFYING_READY" && (
+                        <td className="py-2.5 pr-3 text-center">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              handleRemoveDriverFromGrid(
+                                q.driverId,
+                                q.driverNumber,
+                                q.driverName
+                              )
+                            }
+                            disabled={actionLoading}
+                            title="Remover piloto do grid de largada"
+                            className="rounded bg-red-500/20 px-2.5 py-1 font-sans text-[11px] font-bold text-red-300 hover:bg-red-500/30 disabled:opacity-50"
+                          >
+                            Remover
+                          </button>
+                        </td>
+                      )}
                     </tr>
                   ))}
                 </tbody>

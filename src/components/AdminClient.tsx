@@ -101,6 +101,8 @@ interface AdminDriverOption {
   userId?: string | null;
   userName?: string | null;
   userEmail?: string | null;
+  isTitular?: boolean;
+  teamId?: string | null;
 }
 
 interface AdminCircuitOption {
@@ -329,6 +331,167 @@ export function AdminClient({
   // Estado de Vínculo de Piloto a Conta de Usuário
   const [linkDriverId, setLinkDriverId] = useState(drivers[0]?.id || "");
   const [linkUserId, setLinkUserId] = useState(drivers[0]?.userId || "");
+
+  // Estado do Modal de Gerenciamento de Grid de Largada (Admin)
+  const [gridModalRace, setGridModalRace] = useState<{
+    id: string;
+    name: string;
+    roundNumber: number;
+  } | null>(null);
+  const [gridLoading, setGridLoading] = useState(false);
+  const [gridCurrentEntries, setGridCurrentEntries] = useState<
+    Array<{
+      position: number;
+      driverId: string;
+      driverName: string;
+      driverCode: string;
+      driverNumber: number;
+      teamName: string;
+      teamColor: string;
+      qualyTimeMs: number;
+    }>
+  >([]);
+  const [gridCandidates, setGridCandidates] = useState<
+    Array<{
+      id: string;
+      name: string;
+      code: string;
+      number: number;
+      isTitular: boolean;
+      teamId?: string;
+      teamName: string;
+      teamShortName: string;
+      teamStatus: string;
+      teamColor: string;
+      isOwner: boolean;
+      ownerName?: string;
+    }>
+  >([]);
+
+  async function loadGridModal(race: {
+    id: string;
+    name: string;
+    roundNumber: number;
+  }) {
+    setGridModalRace(race);
+    setGridLoading(true);
+    try {
+      const res = await fetch("/api/admin", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "GET_RACE_GRID", raceId: race.id }),
+      });
+      const data = await res.json();
+      if (res.ok) {
+        setGridCurrentEntries(data.currentGrid || []);
+        setGridCandidates(data.candidateDrivers || []);
+      } else {
+        alert(data.error || "Falha ao carregar grid da etapa.");
+      }
+    } catch {
+      alert("Erro ao conectar à API de administração.");
+    } finally {
+      setGridLoading(false);
+    }
+  }
+
+  async function handleRemoveDriverFromModal(
+    driverId: string,
+    driverName: string,
+    isOwner?: boolean
+  ) {
+    if (!gridModalRace) return;
+    let unsetTitular = false;
+    if (isOwner) {
+      const resp = window.confirm(
+        `ATENÇÃO: O perfil de ${driverName} pertence ao Chefe de Escuderia!\n\nDeseja remover este piloto do grid de largada?\n\nClique em OK para prosseguir com a remoção do grid.`
+      );
+      if (!resp) return;
+      unsetTitular = window.confirm(
+        `Deseja também desmarcar ${driverName} como piloto titular da sua equipe para que a vaga fique livre para outros pilotos e ele atue apenas como Dono/Chefe?`
+      );
+    } else {
+      const confirmed = window.confirm(
+        `Deseja realmente remover o piloto ${driverName} do grid de largada da etapa #${gridModalRace.roundNumber} (${gridModalRace.name})?\n\nAs posições dos demais pilotos serão reordenadas automaticamente.`
+      );
+      if (!confirmed) return;
+    }
+
+    setGridLoading(true);
+    try {
+      const res = await fetch("/api/admin", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "REMOVE_DRIVER_FROM_GRID",
+          raceId: gridModalRace.id,
+          driverId,
+          unsetTitular,
+        }),
+      });
+      const data = await res.json();
+      if (res.ok) {
+        setGridCurrentEntries(data.qualifying || []);
+        await loadGridModal(gridModalRace);
+        router.refresh();
+      } else {
+        alert(data.error || "Falha ao remover piloto do grid.");
+      }
+    } finally {
+      setGridLoading(false);
+    }
+  }
+
+  async function handleAddDriverToModal(driverId: string, driverName: string) {
+    if (!gridModalRace) return;
+    setGridLoading(true);
+    try {
+      const res = await fetch("/api/admin", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "ADD_DRIVERS_TO_GRID",
+          raceId: gridModalRace.id,
+          driverId,
+        }),
+      });
+      const data = await res.json();
+      if (res.ok) {
+        setGridCurrentEntries(data.qualifying || []);
+        await loadGridModal(gridModalRace);
+        router.refresh();
+      } else {
+        alert(data.error || "Falha ao adicionar piloto ao grid.");
+      }
+    } finally {
+      setGridLoading(false);
+    }
+  }
+
+  async function handleAddAllEligibleToModal() {
+    if (!gridModalRace) return;
+    setGridLoading(true);
+    try {
+      const res = await fetch("/api/admin", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "ADD_DRIVERS_TO_GRID",
+          raceId: gridModalRace.id,
+        }),
+      });
+      const data = await res.json();
+      if (res.ok) {
+        setGridCurrentEntries(data.qualifying || []);
+        await loadGridModal(gridModalRace);
+        router.refresh();
+      } else {
+        alert(data.error || "Falha ao adicionar pilotos ao grid.");
+      }
+    } finally {
+      setGridLoading(false);
+    }
+  }
 
   async function handleLinkDriverUser(e: React.FormEvent) {
     e.preventDefault();
@@ -930,6 +1093,228 @@ export function AdminClient({
           </div>
         )}
       </section>
+      )}
+
+      {/* Modal de Gerenciamento do Grid de Largada */}
+      {gridModalRace && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm">
+          <div className="max-h-[90vh] w-full max-w-3xl overflow-y-auto rounded-2xl border border-motorsport-border bg-[#0B0E17] p-6 shadow-2xl">
+            <div className="mb-4 flex items-center justify-between border-b border-motorsport-border/70 pb-3">
+              <div>
+                <span className="font-mono text-xs uppercase text-cyan-400">
+                  Etapa #{gridModalRace.roundNumber}
+                </span>
+                <h3 className="font-display text-lg font-bold uppercase text-white">
+                  Gerenciar Grid de Largada: {gridModalRace.name}
+                </h3>
+              </div>
+              <button
+                onClick={() => setGridModalRace(null)}
+                className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-800 hover:text-white"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            {gridLoading ? (
+              <div className="py-12 text-center text-sm text-slate-400">
+                Carregando dados do grid...
+              </div>
+            ) : (
+              <div className="space-y-6">
+                {/* Seção 1: Pilotos no Grid Atual */}
+                <div>
+                  <div className="mb-2 flex items-center justify-between">
+                    <h4 className="font-display text-xs font-bold uppercase tracking-wider text-amber-400">
+                      Pilotos no Grid de Largada ({gridCurrentEntries.length})
+                    </h4>
+                    <span className="text-[11px] text-slate-400">
+                      Clique em Remover para tirar um piloto indevido do grid
+                    </span>
+                  </div>
+
+                  {gridCurrentEntries.length === 0 ? (
+                    <div className="rounded-xl border border-motorsport-border/60 bg-[#08090E] p-4 text-center text-xs text-slate-400">
+                      Nenhum piloto no grid de largada.
+                    </div>
+                  ) : (
+                    <div className="max-h-60 overflow-y-auto rounded-xl border border-motorsport-border/70 bg-[#08090E]">
+                      <table className="w-full text-left text-xs">
+                        <thead className="sticky top-0 bg-[#0D111D] text-[10px] font-bold uppercase text-slate-400">
+                          <tr>
+                            <th className="py-2 pl-3">Pos</th>
+                            <th className="py-2">Piloto</th>
+                            <th className="py-2">Escuderia</th>
+                            <th className="py-2 text-right">Tempo Qualy</th>
+                            <th className="py-2 pr-3 text-center">Ação</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-motorsport-border/50 font-mono">
+                          {gridCurrentEntries.map((entry) => {
+                            const candidateMatch = gridCandidates.find(
+                              (c) => c.id === entry.driverId
+                            );
+                            const isOwnerCandidate = candidateMatch?.isOwner;
+                            return (
+                              <tr
+                                key={entry.driverId}
+                                className="hover:bg-slate-800/30"
+                              >
+                                <td className="py-2 pl-3 font-bold text-white">
+                                  P{entry.position}
+                                </td>
+                                <td className="py-2 font-sans font-semibold text-white">
+                                  #{entry.driverNumber} {entry.driverName}{" "}
+                                  <span className="font-mono text-[10px] text-slate-400">
+                                    ({entry.driverCode})
+                                  </span>
+                                </td>
+                                <td className="py-2 font-sans">
+                                  <span className="inline-flex items-center gap-1.5 text-slate-300">
+                                    <span
+                                      className="h-2 w-2 rounded-full"
+                                      style={{
+                                        backgroundColor: entry.teamColor,
+                                      }}
+                                    />
+                                    {entry.teamName}
+                                  </span>
+                                </td>
+                                <td className="py-2 text-right text-slate-300">
+                                  {entry.qualyTimeMs
+                                    ? (entry.qualyTimeMs / 1000).toFixed(3) + "s"
+                                    : "N/A"}
+                                </td>
+                                <td className="py-2 pr-3 text-center">
+                                  <button
+                                    onClick={() =>
+                                      handleRemoveDriverFromModal(
+                                        entry.driverId,
+                                        entry.driverName,
+                                        Boolean(isOwnerCandidate)
+                                      )
+                                    }
+                                    title="Remover piloto do grid desta etapa"
+                                    className="rounded bg-red-500/20 px-2 py-0.5 text-[10px] font-bold text-red-300 hover:bg-red-500/30"
+                                  >
+                                    Remover
+                                  </button>
+                                </td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </div>
+
+                {/* Seção 2: Pilotos Fora do Grid (Candidatos) */}
+                <div>
+                  <div className="mb-2 flex items-center justify-between">
+                    <div>
+                      <h4 className="font-display text-xs font-bold uppercase tracking-wider text-emerald-400">
+                        Pilotos Disponíveis Fora do Grid ({gridCandidates.length})
+                      </h4>
+                      <p className="text-[11px] text-slate-400">
+                        Adicione novos inscritos ou pilotos de escuderias recém-criadas ao fim do grid
+                      </p>
+                    </div>
+                    {gridCandidates.length > 0 && (
+                      <button
+                        onClick={handleAddAllEligibleToModal}
+                        className="rounded-lg bg-emerald-600 px-3 py-1 text-xs font-bold uppercase text-white hover:bg-emerald-500"
+                      >
+                        + Adicionar Todos
+                      </button>
+                    )}
+                  </div>
+
+                  {gridCandidates.length === 0 ? (
+                    <div className="rounded-xl border border-motorsport-border/60 bg-[#08090E] p-4 text-center text-xs text-slate-400">
+                      Não há outros pilotos cadastrados fora do grid.
+                    </div>
+                  ) : (
+                    <div className="max-h-60 overflow-y-auto rounded-xl border border-motorsport-border/70 bg-[#08090E]">
+                      <table className="w-full text-left text-xs">
+                        <thead className="sticky top-0 bg-[#0D111D] text-[10px] font-bold uppercase text-slate-400">
+                          <tr>
+                            <th className="py-2 pl-3">Piloto</th>
+                            <th className="py-2">Escuderia</th>
+                            <th className="py-2">Papel / Status</th>
+                            <th className="py-2 pr-3 text-center">Ação</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-motorsport-border/50 font-mono">
+                          {gridCandidates.map((c) => (
+                            <tr key={c.id} className="hover:bg-slate-800/30">
+                              <td className="py-2 pl-3 font-sans font-semibold text-white">
+                                #{c.number} {c.name}{" "}
+                                <span className="font-mono text-[10px] text-slate-400">
+                                  ({c.code})
+                                </span>
+                              </td>
+                              <td className="py-2 font-sans">
+                                <span className="inline-flex items-center gap-1.5 text-slate-300">
+                                  <span
+                                    className="h-2 w-2 rounded-full"
+                                    style={{ backgroundColor: c.teamColor }}
+                                  />
+                                  {c.teamName}
+                                </span>
+                              </td>
+                              <td className="py-2 font-sans text-[11px]">
+                                {c.isOwner && (
+                                  <span className="mr-1 rounded bg-amber-500/20 px-1.5 py-0.5 text-[10px] font-bold text-amber-300">
+                                    Chefe da Escuderia
+                                  </span>
+                                )}
+                                {c.isTitular ? (
+                                  <span className="rounded bg-emerald-500/20 px-1.5 py-0.5 text-[10px] font-bold text-emerald-300">
+                                    Titular
+                                  </span>
+                                ) : (
+                                  <span className="rounded bg-slate-700 px-1.5 py-0.5 text-[10px] text-slate-300">
+                                    Não-Titular
+                                  </span>
+                                )}
+                                {c.teamStatus !== "APPROVED" && (
+                                  <span className="ml-1 rounded bg-yellow-500/20 px-1.5 py-0.5 text-[10px] text-yellow-300">
+                                    {c.teamStatus}
+                                  </span>
+                                )}
+                              </td>
+                              <td className="py-2 pr-3 text-center">
+                                <button
+                                  onClick={() =>
+                                    handleAddDriverToModal(c.id, c.name)
+                                  }
+                                  title="Adicionar este piloto às últimas colocações do grid"
+                                  className="rounded bg-emerald-600/30 px-2.5 py-1 text-[11px] font-bold text-emerald-300 hover:bg-emerald-600/50"
+                                >
+                                  + Adicionar ao Grid
+                                </button>
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
+
+            <div className="mt-6 flex justify-end">
+              <button
+                onClick={() => setGridModalRace(null)}
+                className="rounded-xl border border-motorsport-border px-4 py-2 text-xs font-semibold text-slate-300 hover:bg-slate-800 hover:text-white"
+              >
+                Fechar
+              </button>
+            </div>
+          </div>
+        </div>
       )}
 
       {/* Painel de Restituição e Ajuste Manual de Recursos (Dinheiro de Escuderias & Pontos de Pilotos) — Exclusivo ADMIN */}
@@ -3541,6 +3926,228 @@ export function AdminClient({
           </div>
         )}
       </section>
+      )}
+
+      {/* Modal de Gerenciamento do Grid de Largada */}
+      {gridModalRace && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm">
+          <div className="max-h-[90vh] w-full max-w-3xl overflow-y-auto rounded-2xl border border-motorsport-border bg-[#0B0E17] p-6 shadow-2xl">
+            <div className="mb-4 flex items-center justify-between border-b border-motorsport-border/70 pb-3">
+              <div>
+                <span className="font-mono text-xs uppercase text-cyan-400">
+                  Etapa #{gridModalRace.roundNumber}
+                </span>
+                <h3 className="font-display text-lg font-bold uppercase text-white">
+                  Gerenciar Grid de Largada: {gridModalRace.name}
+                </h3>
+              </div>
+              <button
+                onClick={() => setGridModalRace(null)}
+                className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-800 hover:text-white"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            {gridLoading ? (
+              <div className="py-12 text-center text-sm text-slate-400">
+                Carregando dados do grid...
+              </div>
+            ) : (
+              <div className="space-y-6">
+                {/* Seção 1: Pilotos no Grid Atual */}
+                <div>
+                  <div className="mb-2 flex items-center justify-between">
+                    <h4 className="font-display text-xs font-bold uppercase tracking-wider text-amber-400">
+                      Pilotos no Grid de Largada ({gridCurrentEntries.length})
+                    </h4>
+                    <span className="text-[11px] text-slate-400">
+                      Clique em Remover para tirar um piloto indevido do grid
+                    </span>
+                  </div>
+
+                  {gridCurrentEntries.length === 0 ? (
+                    <div className="rounded-xl border border-motorsport-border/60 bg-[#08090E] p-4 text-center text-xs text-slate-400">
+                      Nenhum piloto no grid de largada.
+                    </div>
+                  ) : (
+                    <div className="max-h-60 overflow-y-auto rounded-xl border border-motorsport-border/70 bg-[#08090E]">
+                      <table className="w-full text-left text-xs">
+                        <thead className="sticky top-0 bg-[#0D111D] text-[10px] font-bold uppercase text-slate-400">
+                          <tr>
+                            <th className="py-2 pl-3">Pos</th>
+                            <th className="py-2">Piloto</th>
+                            <th className="py-2">Escuderia</th>
+                            <th className="py-2 text-right">Tempo Qualy</th>
+                            <th className="py-2 pr-3 text-center">Ação</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-motorsport-border/50 font-mono">
+                          {gridCurrentEntries.map((entry) => {
+                            const candidateMatch = gridCandidates.find(
+                              (c) => c.id === entry.driverId
+                            );
+                            const isOwnerCandidate = candidateMatch?.isOwner;
+                            return (
+                              <tr
+                                key={entry.driverId}
+                                className="hover:bg-slate-800/30"
+                              >
+                                <td className="py-2 pl-3 font-bold text-white">
+                                  P{entry.position}
+                                </td>
+                                <td className="py-2 font-sans font-semibold text-white">
+                                  #{entry.driverNumber} {entry.driverName}{" "}
+                                  <span className="font-mono text-[10px] text-slate-400">
+                                    ({entry.driverCode})
+                                  </span>
+                                </td>
+                                <td className="py-2 font-sans">
+                                  <span className="inline-flex items-center gap-1.5 text-slate-300">
+                                    <span
+                                      className="h-2 w-2 rounded-full"
+                                      style={{
+                                        backgroundColor: entry.teamColor,
+                                      }}
+                                    />
+                                    {entry.teamName}
+                                  </span>
+                                </td>
+                                <td className="py-2 text-right text-slate-300">
+                                  {entry.qualyTimeMs
+                                    ? (entry.qualyTimeMs / 1000).toFixed(3) + "s"
+                                    : "N/A"}
+                                </td>
+                                <td className="py-2 pr-3 text-center">
+                                  <button
+                                    onClick={() =>
+                                      handleRemoveDriverFromModal(
+                                        entry.driverId,
+                                        entry.driverName,
+                                        Boolean(isOwnerCandidate)
+                                      )
+                                    }
+                                    title="Remover piloto do grid desta etapa"
+                                    className="rounded bg-red-500/20 px-2 py-0.5 text-[10px] font-bold text-red-300 hover:bg-red-500/30"
+                                  >
+                                    Remover
+                                  </button>
+                                </td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </div>
+
+                {/* Seção 2: Pilotos Fora do Grid (Candidatos) */}
+                <div>
+                  <div className="mb-2 flex items-center justify-between">
+                    <div>
+                      <h4 className="font-display text-xs font-bold uppercase tracking-wider text-emerald-400">
+                        Pilotos Disponíveis Fora do Grid ({gridCandidates.length})
+                      </h4>
+                      <p className="text-[11px] text-slate-400">
+                        Adicione novos inscritos ou pilotos de escuderias recém-criadas ao fim do grid
+                      </p>
+                    </div>
+                    {gridCandidates.length > 0 && (
+                      <button
+                        onClick={handleAddAllEligibleToModal}
+                        className="rounded-lg bg-emerald-600 px-3 py-1 text-xs font-bold uppercase text-white hover:bg-emerald-500"
+                      >
+                        + Adicionar Todos
+                      </button>
+                    )}
+                  </div>
+
+                  {gridCandidates.length === 0 ? (
+                    <div className="rounded-xl border border-motorsport-border/60 bg-[#08090E] p-4 text-center text-xs text-slate-400">
+                      Não há outros pilotos cadastrados fora do grid.
+                    </div>
+                  ) : (
+                    <div className="max-h-60 overflow-y-auto rounded-xl border border-motorsport-border/70 bg-[#08090E]">
+                      <table className="w-full text-left text-xs">
+                        <thead className="sticky top-0 bg-[#0D111D] text-[10px] font-bold uppercase text-slate-400">
+                          <tr>
+                            <th className="py-2 pl-3">Piloto</th>
+                            <th className="py-2">Escuderia</th>
+                            <th className="py-2">Papel / Status</th>
+                            <th className="py-2 pr-3 text-center">Ação</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-motorsport-border/50 font-mono">
+                          {gridCandidates.map((c) => (
+                            <tr key={c.id} className="hover:bg-slate-800/30">
+                              <td className="py-2 pl-3 font-sans font-semibold text-white">
+                                #{c.number} {c.name}{" "}
+                                <span className="font-mono text-[10px] text-slate-400">
+                                  ({c.code})
+                                </span>
+                              </td>
+                              <td className="py-2 font-sans">
+                                <span className="inline-flex items-center gap-1.5 text-slate-300">
+                                  <span
+                                    className="h-2 w-2 rounded-full"
+                                    style={{ backgroundColor: c.teamColor }}
+                                  />
+                                  {c.teamName}
+                                </span>
+                              </td>
+                              <td className="py-2 font-sans text-[11px]">
+                                {c.isOwner && (
+                                  <span className="mr-1 rounded bg-amber-500/20 px-1.5 py-0.5 text-[10px] font-bold text-amber-300">
+                                    Chefe da Escuderia
+                                  </span>
+                                )}
+                                {c.isTitular ? (
+                                  <span className="rounded bg-emerald-500/20 px-1.5 py-0.5 text-[10px] font-bold text-emerald-300">
+                                    Titular
+                                  </span>
+                                ) : (
+                                  <span className="rounded bg-slate-700 px-1.5 py-0.5 text-[10px] text-slate-300">
+                                    Não-Titular
+                                  </span>
+                                )}
+                                {c.teamStatus !== "APPROVED" && (
+                                  <span className="ml-1 rounded bg-yellow-500/20 px-1.5 py-0.5 text-[10px] text-yellow-300">
+                                    {c.teamStatus}
+                                  </span>
+                                )}
+                              </td>
+                              <td className="py-2 pr-3 text-center">
+                                <button
+                                  onClick={() =>
+                                    handleAddDriverToModal(c.id, c.name)
+                                  }
+                                  title="Adicionar este piloto às últimas colocações do grid"
+                                  className="rounded bg-emerald-600/30 px-2.5 py-1 text-[11px] font-bold text-emerald-300 hover:bg-emerald-600/50"
+                                >
+                                  + Adicionar ao Grid
+                                </button>
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
+
+            <div className="mt-6 flex justify-end">
+              <button
+                onClick={() => setGridModalRace(null)}
+                className="rounded-xl border border-motorsport-border px-4 py-2 text-xs font-semibold text-slate-300 hover:bg-slate-800 hover:text-white"
+              >
+                Fechar
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );

@@ -103,32 +103,28 @@ export default async function CareerPage() {
       })
     : [];
 
-  // Encontra a etapa atual (a primeira da temporada que ainda NÃO foi homologada)
-  const currentStage =
-    allSeasonRaces.find((r) => r.status !== "HOMOLOGATED") || null;
+  // Encontra a próxima etapa da temporada disponível para treinos livres
+  // (ou seja, a primeira prova do calendário que ainda NÃO foi concluída nem homologada)
+  const activePracticeRace =
+    allSeasonRaces.find(
+      (r) => r.status !== "COMPLETED" && r.status !== "HOMOLOGATED"
+    ) || null;
 
-  // A etapa só aceita treinos livres se estiver em SCHEDULED (antes do qualify)
+  // A etapa aceita treinos livres se estiver agendada ou com grid definido (antes da largada da corrida)
   const isPracticeOpen = Boolean(
-    currentStage && currentStage.status === "SCHEDULED"
+    activePracticeRace &&
+      (activePracticeRace.status === "SCHEDULED" ||
+        activePracticeRace.status === "QUALIFYING_READY")
   );
 
   let lockReason: string | null = null;
-  if (currentStage && currentStage.status !== "SCHEDULED") {
-    const upcomingStage = allSeasonRaces.find(
-      (r) => r.roundNumber === currentStage.roundNumber + 1
-    );
-    if (currentStage.status === "QUALIFYING_READY") {
-      lockReason = `A etapa atual (${currentStage.name}) está em fase de Classificação. Os treinos livres da próxima etapa (${upcomingStage?.name || `Etapa #${currentStage.roundNumber + 1}`}) só serão liberados após a homologação oficial da corrida.`;
-    } else if (currentStage.status === "COMPLETED") {
-      lockReason = `A etapa atual (${currentStage.name}) foi concluída e aguarda homologação oficial da Direção de Prova. Os treinos da próxima etapa (${upcomingStage?.name || `Etapa #${currentStage.roundNumber + 1}`}) serão liberados assim que a prova for homologada.`;
-    } else if (currentStage.status === "SUSPENDED") {
-      lockReason = `A etapa atual (${currentStage.name}) está suspensa pela Direção de Prova.`;
+  if (activePracticeRace && !isPracticeOpen) {
+    if (activePracticeRace.status === "SUSPENDED") {
+      lockReason = `A etapa (${activePracticeRace.name}) está temporariamente suspensa pela Direção de Prova.`;
     } else {
       lockReason = `Janela de treinos livres encerrada para esta etapa.`;
     }
   }
-
-  const activePracticeRace = currentStage;
 
   const [practiceSessions, raceResults, completedPracticeCount] =
     await Promise.all([

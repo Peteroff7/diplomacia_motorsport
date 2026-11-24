@@ -45,7 +45,7 @@ export function CreateTeamModal({
   const [carVisual, setCarVisual] = useState<CarVisualConfig>({
     ...DEFAULT_CAR_VISUAL,
   });
-  const [joinAsDriver, setJoinAsDriver] = useState(true);
+  const [joinAsDriver, setJoinAsDriver] = useState(hasDriverProfile);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [submittedSuccess, setSubmittedSuccess] = useState("");
@@ -454,19 +454,24 @@ export function CreateTeamModal({
                   </div>
                 </div>
 
-                <label className="flex items-center gap-2 rounded-lg border border-motorsport-border bg-[#08090E] p-3 text-xs text-slate-200">
+                <label className="flex items-start gap-2.5 rounded-lg border border-motorsport-border bg-[#08090E] p-3 text-xs text-slate-200">
                   <input
                     type="checkbox"
-                    checked={joinAsDriver}
+                    checked={joinAsDriver && hasDriverProfile}
+                    disabled={!hasDriverProfile}
                     onChange={(e) => setJoinAsDriver(e.target.checked)}
-                    className="rounded border-slate-600"
+                    className="mt-0.5 rounded border-slate-600"
                   />
-                  <span>
-                    Ocupar a 1ª vaga de Piloto Titular na escuderia quando
-                    aprovada{" "}
-                    {!hasDriverProfile &&
-                      "(cadastre seu perfil de piloto na aba Pilotos)"}
-                  </span>
+                  <div>
+                    <span className="font-semibold text-white">
+                      Ocupar a 1ª vaga de Piloto Titular na escuderia
+                    </span>
+                    <p className="mt-0.5 text-[11px] text-slate-400">
+                      {hasDriverProfile
+                        ? "Marque apenas se você mesmo for pilotar na equipe. Se você for atuar apenas como Chefe de Escuderia, desmarque para contratar pilotos."
+                        : "Você não possui perfil de piloto cadastrado nesta conta. A escuderia será criada sob seu comando apenas como Chefe de Escuderia (você contratará pilotos para as vagas)."}
+                    </p>
+                  </div>
                 </label>
 
                 <div className="rounded-lg border border-amber-500/30 bg-amber-950/20 p-3 text-[11px] text-slate-300 space-y-1">

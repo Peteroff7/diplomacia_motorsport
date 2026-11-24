@@ -24,6 +24,7 @@ async function buildSimulationInput(raceId: string): Promise<RaceSimulationInput
       seasonId: true,
       randomSeed: true,
       weather: true,
+      qualyResultsJson: true,
       circuit: true,
     },
   });
@@ -59,9 +60,20 @@ async function buildSimulationInput(raceId: string): Promise<RaceSimulationInput
     }),
   ]);
 
-  // Regra 1: A equipe precisa de dois pilotos titulares para competir oficialmente, salvo exceção administrativa
+  const existingQualyDriverIds = new Set<string>();
+  if (race.qualyResultsJson) {
+    try {
+      const parsed: QualifyingEntry[] = JSON.parse(race.qualyResultsJson);
+      parsed.forEach((q) => existingQualyDriverIds.add(q.driverId));
+    } catch {}
+  }
+
+  // Regra 1: A equipe precisa de dois pilotos titulares para competir oficialmente, salvo exceção administrativa ou presença confirmada no grid
   const eligibleTeams = approvedTeams.filter(
-    (t) => t.drivers.length === 2 || (t.allowSingleDriverException && t.drivers.length >= 1)
+    (t) =>
+      t.drivers.length === 2 ||
+      (t.allowSingleDriverException && t.drivers.length >= 1) ||
+      t.drivers.some((d) => existingQualyDriverIds.has(d.id))
   );
 
   const simDrivers: SimDriver[] = [];
@@ -280,28 +292,92 @@ export async function addEligibleDriversToQualifyingGrid(
 
   const existingDriverIds = new Set(existingQualy.map((q) => q.driverId));
 
-  // Busca todos os pilotos elegíveis atuais (escuderias aprovadas e pilotos titulares)
-  const simInput = await buildSimulationInput(raceId);
-  const eligibleDrivers = simInput.drivers;
-
-  // Filtra apenas os que ainda NÃO estão no grid
-  let missingDrivers = eligibleDrivers.filter(
-    (d) => !existingDriverIds.has(d.id)
-  );
+  // Busca pilotos das escuderias
+  const targetDriverWhere: any = {
+    teamId: { not: null },
+  };
 
   if (options?.specificDriverIds && options.specificDriverIds.length > 0) {
-    const filterSet = new Set(options.specificDriverIds);
-    missingDrivers = missingDrivers.filter((d) => filterSet.has(d.id));
+    targetDriverWhere.id = { in: options.specificDriverIds };
+  } else {
+    // Caso padrão: pilotos titulares de equipes aprovadas
+    targetDriverWhere.isTitular = true;
+    targetDriverWhere.team = { status: "APPROVED" };
   }
+
+  const candidateDrivers = await prisma.driver.findMany({
+    where: targetDriverWhere,
+    include: {
+      team: {
+        select: {
+          id: true,
+          name: true,
+          shortName: true,
+          primaryColor: true,
+          status: true,
+          allowSingleDriverException: true,
+          requestedCarModel: true,
+        },
+      },
+      attributes: true,
+    },
+    orderBy: { number: "asc" },
+  });
+
+  // Filtra apenas os que ainda NÃO estão no grid
+  let missingDrivers = candidateDrivers.filter(
+    (d) => !existingDriverIds.has(d.id) && d.team !== null
+  );
 
   if (missingDrivers.length === 0) {
     return {
       addedCount: 0,
       addedDrivers: [],
       message:
-        "Todos os pilotos titulares elegíveis já estão presentes no grid de largada desta etapa.",
+        "Nenhum piloto elegível pendente de adição ao grid desta etapa.",
       qualifying: existingQualy,
     };
+  }
+
+  // Garante que a equipe de cada piloto adicionado esteja como APPROVED, com allowSingleDriverException se tiver 1 piloto, e que possua carro
+  const teamIdsToUpdate = Array.from(
+    new Set(
+      missingDrivers
+        .map((d) => d.team?.id)
+        .filter((id): id is string => Boolean(id))
+    )
+  );
+
+  for (const tId of teamIdsToUpdate) {
+    await prisma.team.update({
+      where: { id: tId },
+      data: {
+        status: "APPROVED",
+        allowSingleDriverException: true,
+      },
+    });
+
+    const existingCar = await prisma.car.findFirst({
+      where: { teamId: tId, seasonId: race.seasonId },
+    });
+    if (!existingCar) {
+      const teamData = await prisma.team.findUnique({ where: { id: tId } });
+      if (teamData) {
+        await prisma.car.create({
+          data: {
+            teamId: tId,
+            seasonId: race.seasonId,
+            modelName: teamData.requestedCarModel || `${teamData.shortName}-26`,
+            aerodynamics: 60,
+            engine: 60,
+            tires: 60,
+            chassis: 60,
+            overall: 60,
+            seasonDevPoints: 0,
+          },
+        });
+      }
+    }
   }
 
   // Ordena os novos pilotos por número para consistência
@@ -317,7 +393,6 @@ export async function addEligibleDriversToQualifyingGrid(
 
   for (let i = 0; i < missingDrivers.length; i++) {
     const d = missingDrivers[i];
-    // Adiciona ~320ms acumulados para cada posição ao fundo do grid
     const qualyTimeMs = lastTime + (i + 1) * 320;
     const gapToPoleMs = qualyTimeMs - poleTime;
     const sector1Ms = Math.round(qualyTimeMs * 0.285);
@@ -330,9 +405,9 @@ export async function addEligibleDriversToQualifyingGrid(
       driverName: d.name,
       driverCode: d.code,
       driverNumber: d.number,
-      teamId: d.teamId,
-      teamName: d.teamName,
-      teamColor: d.teamColor,
+      teamId: d.team!.id,
+      teamName: d.team!.name,
+      teamColor: d.team!.primaryColor,
       qualyTimeMs,
       gapToPoleMs,
       sector1Ms,
@@ -369,14 +444,169 @@ export async function addEligibleDriversToQualifyingGrid(
 
   return {
     addedCount: addedEntries.length,
-    addedDrivers: addedEntries.map((e) => ({
-      driverName: e.driverName,
-      position: e.position,
-      driverNumber: e.driverNumber,
-      teamName: e.teamName,
-    })),
-    message: `${addedEntries.length} novo(s) piloto(s) adicionado(s) com sucesso às últimas posições do grid!`,
+    addedDrivers: addedEntries,
+    message: `${addedEntries.length} piloto(s) adicionado(s) com sucesso às últimas colocações do grid!`,
     qualifying: existingQualy,
+  };
+}
+
+/**
+ * Remove um piloto específico do grid de largada oficial de uma etapa.
+ * Reordena as posições subsequentes (1 a N) e registra auditoria.
+ * Exclusivo para ADMINISTRADOR.
+ */
+export async function removeDriverFromQualifyingGrid(
+  raceId: string,
+  driverId: string,
+  adminId: string,
+  options?: { unsetTitular?: boolean }
+) {
+  const race = await prisma.race.findUnique({
+    where: { id: raceId },
+    select: {
+      id: true,
+      name: true,
+      status: true,
+      qualyResultsJson: true,
+      roundNumber: true,
+    },
+  });
+
+  if (!race) throw new Error("Corrida não encontrada.");
+
+  if (race.status !== "QUALIFYING_READY") {
+    throw new Error(
+      "Pilotos só podem ser removidos do grid quando a etapa estiver com status 'Grid Definido' (QUALIFYING_READY)."
+    );
+  }
+
+  const existingQualy: QualifyingEntry[] = race.qualyResultsJson
+    ? JSON.parse(race.qualyResultsJson)
+    : [];
+
+  const targetEntry = existingQualy.find((q) => q.driverId === driverId);
+  if (!targetEntry) {
+    throw new Error("Piloto não encontrado no grid de largada desta etapa.");
+  }
+
+  const updatedQualy = existingQualy
+    .filter((q) => q.driverId !== driverId)
+    .map((entry, index) => ({
+      ...entry,
+      position: index + 1,
+    }));
+
+  const operations: any[] = [
+    prisma.race.update({
+      where: { id: raceId },
+      data: {
+        qualyResultsJson: JSON.stringify(updatedQualy),
+      },
+    }),
+    prisma.auditLog.create({
+      data: {
+        adminId,
+        actionType: "RACE_GRID_UPDATE",
+        targetEntity: "Race",
+        targetId: raceId,
+        summary: `Piloto #${targetEntry.driverNumber} ${targetEntry.driverName} (${targetEntry.teamName}) removido do grid de largada da etapa #${race.roundNumber} (${race.name}).`,
+        reason: "Remoção manual de piloto do grid pela regra ADMIN.",
+      },
+    }),
+  ];
+
+  if (options?.unsetTitular) {
+    operations.push(
+      prisma.driver.update({
+        where: { id: driverId },
+        data: { isTitular: false },
+      })
+    );
+  }
+
+  await prisma.$transaction(operations);
+
+  invalidateCacheTags(["races", "sync", "circuits", "standings"]);
+
+  return {
+    success: true,
+    removedDriver: targetEntry,
+    qualifying: updatedQualy,
+  };
+}
+
+/**
+ * Retorna os detalhes do grid atual e todos os pilotos candidatos para a etapa.
+ */
+export async function getRaceGridDetails(raceId: string) {
+  const race = await prisma.race.findUnique({
+    where: { id: raceId },
+    select: {
+      id: true,
+      name: true,
+      status: true,
+      roundNumber: true,
+      qualyResultsJson: true,
+    },
+  });
+
+  if (!race) throw new Error("Corrida não encontrada.");
+
+  const currentGrid: QualifyingEntry[] = race.qualyResultsJson
+    ? JSON.parse(race.qualyResultsJson)
+    : [];
+
+  const gridDriverIds = new Set(currentGrid.map((q) => q.driverId));
+
+  const allTeamDrivers = await prisma.driver.findMany({
+    where: {
+      teamId: { not: null },
+    },
+    include: {
+      team: {
+        select: {
+          id: true,
+          name: true,
+          shortName: true,
+          status: true,
+          primaryColor: true,
+          ownerId: true,
+          owner: { select: { id: true, name: true } },
+        },
+      },
+      user: {
+        select: { id: true, name: true, email: true },
+      },
+    },
+    orderBy: { number: "asc" },
+  });
+
+  const candidateDrivers = allTeamDrivers
+    .filter((d) => !gridDriverIds.has(d.id))
+    .map((d) => ({
+      id: d.id,
+      name: d.name,
+      code: d.code,
+      number: d.number,
+      isTitular: d.isTitular,
+      teamId: d.team?.id,
+      teamName: d.team?.name || "Sem Escuderia",
+      teamShortName: d.team?.shortName || "FREE",
+      teamStatus: d.team?.status || "UNKNOWN",
+      teamColor: d.team?.primaryColor || "#E10600",
+      isOwner: Boolean(d.team && d.userId && d.team.ownerId === d.userId),
+      ownerName: d.team?.owner?.name,
+    }));
+
+  return {
+    race: {
+      id: race.id,
+      name: race.name,
+      status: race.status,
+      roundNumber: race.roundNumber,
+    },
+    currentGrid,
+    candidateDrivers,
   };
 }
 
@@ -790,6 +1020,7 @@ export async function rescheduleRace(
       prisma.raceResult.deleteMany({ where: { raceId } }),
       prisma.raceEvent.deleteMany({ where: { raceId } }),
       prisma.experienceHistory.deleteMany({ where: { raceId } }),
+      prisma.driverPracticeSession.deleteMany({ where: { raceId } }),
       prisma.race.update({
         where: { id: raceId },
         data: {

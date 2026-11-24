@@ -8,6 +8,8 @@ import {
   homologateRaceResults,
   prepareRaceQualifying,
   addEligibleDriversToQualifyingGrid,
+  removeDriverFromQualifyingGrid,
+  getRaceGridDetails,
   revertRaceHomologation,
   rescheduleRace,
   suspendRace,
@@ -44,6 +46,10 @@ const ADMIN_ONLY_ACTIONS = [
   "DELETE_RACE",
   "RESET_CHAMPIONSHIP_STANDINGS",
   "ADD_DRIVERS_TO_GRID",
+  "REMOVE_DRIVER_FROM_GRID",
+  "GET_RACE_GRID",
+  "TOGGLE_DRIVER_TITULAR",
+  "RESET_RACE_PRACTICE",
 ];
 
 export async function POST(req: NextRequest) {
@@ -548,15 +554,41 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ success: true, qualifying: qualy });
     }
 
+    if (action === "GET_RACE_GRID") {
+      const { raceId } = body;
+      const data = await getRaceGridDetails(raceId);
+      return NextResponse.json({ success: true, ...data });
+    }
+
     if (action === "ADD_DRIVERS_TO_GRID") {
-      const { raceId, specificDriverIds } = body;
+      const { raceId, specificDriverIds, driverId } = body;
+      const driverIds = specificDriverIds || (driverId ? [driverId] : undefined);
       const result = await addEligibleDriversToQualifyingGrid(raceId, adminId, {
-        specificDriverIds,
+        specificDriverIds: driverIds,
       });
       return NextResponse.json({
-        success: true,
         ...result,
       });
+    }
+
+    if (action === "REMOVE_DRIVER_FROM_GRID") {
+      const { raceId, driverId, unsetTitular } = body;
+      const result = await removeDriverFromQualifyingGrid(raceId, driverId, adminId, {
+        unsetTitular: Boolean(unsetTitular),
+      });
+      return NextResponse.json({
+        ...result,
+      });
+    }
+
+    if (action === "TOGGLE_DRIVER_TITULAR") {
+      const { driverId, isTitular } = body;
+      const updated = await prisma.driver.update({
+        where: { id: driverId },
+        data: { isTitular: Boolean(isTitular) },
+      });
+      invalidateCacheTags(["teams", "drivers", "sync"]);
+      return NextResponse.json({ success: true, driver: updated });
     }
 
     if (action === "SIMULATE_RACE") {
@@ -580,6 +612,34 @@ export async function POST(req: NextRequest) {
       const { raceId } = body;
       await revertRaceHomologation(raceId, adminId);
       return NextResponse.json({ success: true });
+    }
+
+    if (action === "RESET_RACE_PRACTICE") {
+      const { raceId, driverId } = body;
+      if (!raceId) {
+        return NextResponse.json(
+          { error: "Informe raceId." },
+          { status: 400 }
+        );
+      }
+      const deleted = await prisma.driverPracticeSession.deleteMany({
+        where: {
+          raceId,
+          ...(driverId ? { driverId } : {}),
+        },
+      });
+      await prisma.auditLog.create({
+        data: {
+          adminId,
+          actionType: "RACE_CONFIG",
+          targetEntity: "DriverPracticeSession",
+          targetId: raceId,
+          summary: `Reset de ${deleted.count} sessões de treino para a corrida ${raceId}${driverId ? ` (piloto: ${driverId})` : ""}.`,
+          reason: "Reset manual de treinos livres pelo administrador.",
+        },
+      });
+      invalidateCacheTags(["drivers", "teams", "user", "races"]);
+      return NextResponse.json({ success: true, count: deleted.count });
     }
 
     if (action === "SUSPEND_RACE") {

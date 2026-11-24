@@ -153,6 +153,8 @@ export default async function AdminPage() {
         name: d.name,
         code: d.code,
         number: d.number,
+        isTitular: d.isTitular,
+        teamId: d.teamId,
         teamName: d.team?.shortName || "FREE",
         availablePoints: isAdmin ? d.availablePoints : undefined,
         level: d.level,

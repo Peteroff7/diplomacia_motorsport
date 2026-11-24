@@ -71,7 +71,7 @@ async function markPracticeRequestNotificationStatus(
 
 /**
  * Validação mandatória: Os treinos livres de uma etapa só podem ser liberados
- * se a etapa anterior da temporada já tiver sido oficialmente HOMOLOGADA.
+ * se a etapa anterior da temporada já tiver sido concluída ou oficialmente HOMOLOGADA.
  */
 export async function ensurePreviousRaceHomologated(race: {
   id: string;
@@ -94,18 +94,20 @@ export async function ensurePreviousRaceHomologated(race: {
     },
   });
 
-  if (!previousRace || previousRace.status !== "HOMOLOGATED") {
+  if (
+    !previousRace ||
+    (previousRace.status !== "HOMOLOGATED" &&
+      previousRace.status !== "COMPLETED")
+  ) {
     const prevStatusLabel =
-      previousRace?.status === "COMPLETED"
-        ? "Concluída (Aguardando Homologação)"
-        : previousRace?.status === "QUALIFYING_READY"
+      previousRace?.status === "QUALIFYING_READY"
         ? "Classificação em Andamento"
         : previousRace?.status === "SCHEDULED"
         ? "Agendada"
         : previousRace?.status || "Pendente";
 
     throw new Error(
-      `Os treinos livres para o ${race.name} estão bloqueados. Os treinos desta etapa só serão liberados após a homologação oficial da etapa anterior (${previousRace?.name || `Etapa #${race.roundNumber - 1}`} — Status atual: ${prevStatusLabel}).`
+      `Os treinos livres para o ${race.name} estão bloqueados. Os treinos desta etapa só serão liberados após a realização ou homologação da etapa anterior (${previousRace?.name || `Etapa #${race.roundNumber - 1}`} — Status atual: ${prevStatusLabel}).`
     );
   }
 }
@@ -172,9 +174,9 @@ export async function requestPracticeSession(params: {
     throw new Error("Corrida não encontrada.");
   }
 
-  if (race.status !== "SCHEDULED") {
+  if (race.status !== "SCHEDULED" && race.status !== "QUALIFYING_READY") {
     throw new Error(
-      "Os treinos livres só podem ser realizados antes da abertura da classificação (qualify) da corrida."
+      "Os treinos livres só podem ser realizados antes da largada oficial da corrida."
     );
   }
 
@@ -327,9 +329,9 @@ export async function respondPracticeSession(params: {
   }
 
   if (decision === "APPROVE") {
-    if (session.race.status !== "SCHEDULED") {
+    if (session.race.status !== "SCHEDULED" && session.race.status !== "QUALIFYING_READY") {
       throw new Error(
-        "Não é possível aprovar o treino pois a classificação desta corrida já foi iniciada."
+        "Não é possível aprovar o treino pois esta corrida já foi concluída."
       );
     }
 
@@ -479,9 +481,9 @@ export async function executePracticeSession(params: {
     );
   }
 
-  if (session.race.status !== "SCHEDULED") {
+  if (session.race.status !== "SCHEDULED" && session.race.status !== "QUALIFYING_READY") {
     throw new Error(
-      "A janela de treinos foi encerrada porque a classificação desta etapa já começou."
+      "A janela de treinos foi encerrada porque esta corrida já foi concluída."
     );
   }
 
