@@ -11,6 +11,7 @@ import {
 interface SnowFlake {
   x: number;
   y: number;
+  depth: number;
   radius: number;
   speedY: number;
   driftAmp: number;
@@ -18,26 +19,18 @@ interface SnowFlake {
   phase: number;
   opacity: number;
   isGold: boolean;
+  isStar: boolean;
 }
 
 export function ChristmasOverlay() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const [mounted, setMounted] = useState(false);
   const [snowEnabled, setSnowEnabled] = useState(true);
-  const [reducedMotion, setReducedMotion] = useState(false);
 
   useEffect(() => {
     if (!CHRISTMAS_THEME_ENABLED) return;
 
     setMounted(true);
-
-    const mediaQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
-    setReducedMotion(mediaQuery.matches);
-
-    const handleMotionChange = (e: MediaQueryListEvent) => {
-      setReducedMotion(e.matches);
-    };
-    mediaQuery.addEventListener("change", handleMotionChange);
 
     try {
       const stored = localStorage.getItem(CHRISTMAS_SNOW_STORAGE_KEY);
@@ -55,13 +48,12 @@ export function ChristmasOverlay() {
     window.addEventListener(CHRISTMAS_SNOW_EVENT, handleSnowChange);
 
     return () => {
-      mediaQuery.removeEventListener("change", handleMotionChange);
       window.removeEventListener(CHRISTMAS_SNOW_EVENT, handleSnowChange);
     };
   }, []);
 
   useEffect(() => {
-    if (!CHRISTMAS_THEME_ENABLED || !mounted || !snowEnabled || reducedMotion) {
+    if (!CHRISTMAS_THEME_ENABLED || !mounted || !snowEnabled) {
       return;
     }
 
@@ -74,29 +66,37 @@ export function ChristmasOverlay() {
     let width = window.innerWidth;
     let height = window.innerHeight;
     let flakes: SnowFlake[] = [];
-    let tick = 0;
+    let lastTime = performance.now();
+    let elapsedSec = 0;
 
-    const createFlake = (randomY: boolean): SnowFlake => ({
-      x: Math.random() * width,
-      y: randomY ? Math.random() * height : -8,
-      radius: 1.0 + Math.random() * 1.8,
-      speedY: 0.35 + Math.random() * 0.8,
-      driftAmp: 0.25 + Math.random() * 0.5,
-      driftFreq: 0.005 + Math.random() * 0.01,
-      phase: Math.random() * Math.PI * 2,
-      opacity: 0.2 + Math.random() * 0.45,
-      isGold: Math.random() < 0.18,
-    });
+    const createFlake = (randomY: boolean): SnowFlake => {
+      const depth = 0.4 + Math.random() * 0.6;
+      return {
+        x: Math.random() * width,
+        y: randomY ? Math.random() * height : -12,
+        depth,
+        radius: 1.5 + depth * 2.5,
+        speedY: 32 + depth * 58,
+        driftAmp: 12 + depth * 22,
+        driftFreq: 0.7 + Math.random() * 1.1,
+        phase: Math.random() * Math.PI * 2,
+        opacity: 0.42 + depth * 0.48,
+        isGold: Math.random() < 0.15,
+        isStar: depth > 0.7 && Math.random() < 0.25,
+      };
+    };
 
     const setupCanvas = () => {
       width = window.innerWidth;
       height = window.innerHeight;
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      canvas.style.width = `${width}px`;
+      canvas.style.height = `${height}px`;
       canvas.width = Math.floor(width * dpr);
       canvas.height = Math.floor(height * dpr);
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-      const targetCount = width < 768 ? 24 : 52;
+      const targetCount = width < 768 ? 42 : 85;
       if (flakes.length === 0) {
         flakes = Array.from({ length: targetCount }, () => createFlake(true));
       } else if (flakes.length < targetCount) {
@@ -110,35 +110,65 @@ export function ChristmasOverlay() {
 
     setupCanvas();
 
-    const draw = () => {
+    const draw = (now: number) => {
       if (document.hidden) {
         animationFrameId = 0;
         return;
       }
 
-      tick += 1;
+      const dt = Math.min((now - lastTime) / 1000, 0.05);
+      lastTime = now;
+      elapsedSec += dt;
+
       ctx.clearRect(0, 0, width, height);
 
       for (const flake of flakes) {
-        flake.y += flake.speedY;
-        flake.x += Math.sin(tick * flake.driftFreq + flake.phase) * flake.driftAmp;
+        flake.y += flake.speedY * dt;
+        flake.x +=
+          Math.sin(elapsedSec * flake.driftFreq + flake.phase) *
+          flake.driftAmp *
+          dt;
 
-        if (flake.y > height + 8) {
-          flake.y = -8;
+        if (flake.y > height + 12) {
+          flake.y = -12;
           flake.x = Math.random() * width;
         }
-        if (flake.x > width + 8) {
-          flake.x = -8;
-        } else if (flake.x < -8) {
-          flake.x = width + 8;
+        if (flake.x > width + 12) {
+          flake.x = -12;
+        } else if (flake.x < -12) {
+          flake.x = width + 12;
         }
 
-        ctx.beginPath();
-        ctx.arc(flake.x, flake.y, flake.radius, 0, Math.PI * 2);
-        ctx.fillStyle = flake.isGold
-          ? `rgba(253, 230, 138, ${flake.opacity})`
-          : `rgba(226, 240, 255, ${flake.opacity})`;
-        ctx.fill();
+        const rgb = flake.isGold ? "253, 230, 138" : "241, 248, 255";
+
+        if (flake.isStar) {
+          const arm = flake.radius * 1.45;
+          ctx.save();
+          ctx.translate(flake.x, flake.y);
+          ctx.rotate(elapsedSec * 0.4 + flake.phase);
+          ctx.strokeStyle = `rgba(${rgb}, ${flake.opacity})`;
+          ctx.lineWidth = 1.1;
+          ctx.lineCap = "round";
+          for (let i = 0; i < 3; i++) {
+            ctx.rotate(Math.PI / 3);
+            ctx.beginPath();
+            ctx.moveTo(-arm, 0);
+            ctx.lineTo(arm, 0);
+            ctx.stroke();
+          }
+          ctx.restore();
+        } else {
+          // Halo suave externo + núcleo sólido para brilho sem custo de shadowBlur
+          ctx.beginPath();
+          ctx.arc(flake.x, flake.y, flake.radius * 1.9, 0, Math.PI * 2);
+          ctx.fillStyle = `rgba(${rgb}, ${(flake.opacity * 0.22).toFixed(3)})`;
+          ctx.fill();
+
+          ctx.beginPath();
+          ctx.arc(flake.x, flake.y, flake.radius, 0, Math.PI * 2);
+          ctx.fillStyle = `rgba(${rgb}, ${flake.opacity.toFixed(3)})`;
+          ctx.fill();
+        }
       }
 
       animationFrameId = window.requestAnimationFrame(draw);
@@ -146,6 +176,7 @@ export function ChristmasOverlay() {
 
     const handleVisibilityChange = () => {
       if (!document.hidden && animationFrameId === 0) {
+        lastTime = performance.now();
         animationFrameId = window.requestAnimationFrame(draw);
       } else if (document.hidden && animationFrameId !== 0) {
         window.cancelAnimationFrame(animationFrameId);
@@ -157,6 +188,7 @@ export function ChristmasOverlay() {
     document.addEventListener("visibilitychange", handleVisibilityChange);
 
     if (!document.hidden) {
+      lastTime = performance.now();
       animationFrameId = window.requestAnimationFrame(draw);
     }
 
@@ -167,16 +199,16 @@ export function ChristmasOverlay() {
         window.cancelAnimationFrame(animationFrameId);
       }
     };
-  }, [mounted, snowEnabled, reducedMotion]);
+  }, [mounted, snowEnabled]);
 
-  if (!CHRISTMAS_THEME_ENABLED || !mounted || !snowEnabled || reducedMotion) {
+  if (!CHRISTMAS_THEME_ENABLED || !mounted || !snowEnabled) {
     return null;
   }
 
   return (
     <canvas
       ref={canvasRef}
-      className="pointer-events-none fixed inset-0 z-30 h-full w-full"
+      className="pointer-events-none fixed inset-0 z-[35] h-full w-full"
       aria-hidden="true"
     />
   );
