@@ -7,6 +7,7 @@ import { SponsorBannerDisplay } from "@/components/SponsorBannerDisplay";
 import { getSponsors } from "@/lib/sponsors";
 import { getCachedActiveSeason, getOrSetCache } from "@/lib/server-cache";
 import { formatBrazilDateTime } from "@/lib/timezone";
+import { CHRISTMAS_THEME_ENABLED } from "@/lib/seasonal-theme";
 import {
   Flag,
   Trophy,
@@ -18,6 +19,9 @@ import {
   ArrowRight,
   Wrench,
   TrendingUp,
+  Snowflake,
+  Sparkles,
+  TreePine,
 } from "lucide-react";
 
 export const dynamic = "force-dynamic";
@@ -272,15 +276,44 @@ export default async function HomePage() {
   return (
     <div className="space-y-8">
       {/* Hero Banner: Próxima Etapa e Status da Temporada */}
-      <section className="relative overflow-hidden rounded-2xl border border-motorsport-border bg-gradient-to-br from-[#131724] via-[#0D101A] to-[#1A090D] p-6 sm:p-8 shadow-2xl">
+      <section
+        className={`relative overflow-hidden rounded-2xl border p-6 sm:p-8 shadow-2xl ${
+          CHRISTMAS_THEME_ENABLED
+            ? "border-emerald-500/25 bg-gradient-to-br from-[#111928] via-[#0B1218] to-[#1D0A0E] xmas-frost-card"
+            : "border-motorsport-border bg-gradient-to-br from-[#131724] via-[#0D101A] to-[#1A090D]"
+        }`}
+      >
         <div className="f1-stripe absolute inset-x-0 top-0 h-2" />
-        <div className="grid gap-6 lg:grid-cols-12 lg:items-center">
+        {CHRISTMAS_THEME_ENABLED && (
+          <>
+            <div
+              className="pointer-events-none absolute -top-24 -right-24 h-72 w-72 rounded-full bg-emerald-500/10 blur-3xl"
+              aria-hidden="true"
+            />
+            <div
+              className="pointer-events-none absolute -bottom-24 -left-24 h-72 w-72 rounded-full bg-red-600/10 blur-3xl"
+              aria-hidden="true"
+            />
+            <Snowflake
+              className="pointer-events-none absolute -right-10 -bottom-10 h-56 w-56 text-sky-200 opacity-[0.035] rotate-12"
+              aria-hidden="true"
+            />
+          </>
+        )}
+        <div className="relative z-10 grid gap-6 lg:grid-cols-12 lg:items-center">
           <div className="lg:col-span-7 space-y-4">
             <div className="flex flex-wrap items-center gap-2">
               <span className="inline-flex items-center gap-1.5 rounded-full bg-motorsport-red px-3 py-1 text-[11px] font-black uppercase tracking-widest text-white">
                 <Radio className="h-3.5 w-3.5 animate-pulse" />
                 {activeSeason?.name || "Temporada Oficial I"}
               </span>
+              {CHRISTMAS_THEME_ENABLED && (
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-400/40 bg-gradient-to-r from-emerald-950/90 via-red-950/80 to-amber-950/80 px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-amber-200">
+                  <TreePine className="h-3.5 w-3.5 text-emerald-400" />
+                  <span>Especial de Natal</span>
+                  <Sparkles className="h-3 w-3 text-amber-300" />
+                </span>
+              )}
               <span className="rounded-full border border-slate-700 bg-slate-900/80 px-3 py-1 text-xs font-semibold text-slate-300">
                 Grid: {approvedTeamsCount}/{maxTeams} Escuderias •{" "}
                 {totalDriversCount}/20 Pilotos Titulares
@@ -338,7 +371,13 @@ export default async function HomePage() {
           {/* Card da Próxima Etapa */}
           <div className="lg:col-span-5">
             {nextRace ? (
-              <div className="rounded-xl border border-motorsport-border bg-[#0B0E17]/95 p-5 shadow-xl">
+              <div
+                className={`rounded-xl border bg-[#0B0E17]/95 p-5 shadow-xl ${
+                  CHRISTMAS_THEME_ENABLED
+                    ? "border-amber-500/25 xmas-frost-card"
+                    : "border-motorsport-border"
+                }`}
+              >
                 <div className="mb-3 flex items-center justify-between">
                   <span className="text-[11px] font-bold uppercase tracking-widest text-motorsport-red">
                     Próxima Etapa • Etapa #{nextRace.roundNumber}
@@ -718,7 +757,9 @@ export default async function HomePage() {
       <section className="grid gap-4 sm:grid-cols-3">
         <Link
           href="/teams"
-          className="group rounded-xl border border-motorsport-border bg-motorsport-surface p-4 transition hover:border-motorsport-red"
+          className={`group rounded-xl border border-motorsport-border bg-motorsport-surface p-4 transition hover:border-motorsport-red ${
+            CHRISTMAS_THEME_ENABLED ? "xmas-frost-card" : ""
+          }`}
         >
           <Shield className="mb-2 h-6 w-6 text-motorsport-red" />
           <h3 className="font-display text-sm font-bold uppercase text-white">
@@ -730,7 +771,9 @@ export default async function HomePage() {
         </Link>
         <Link
           href="/garage"
-          className="group rounded-xl border border-motorsport-border bg-motorsport-surface p-4 transition hover:border-amber-500"
+          className={`group rounded-xl border border-motorsport-border bg-motorsport-surface p-4 transition hover:border-amber-500 ${
+            CHRISTMAS_THEME_ENABLED ? "xmas-frost-card" : ""
+          }`}
         >
           <Wrench className="mb-2 h-6 w-6 text-amber-400" />
           <h3 className="font-display text-sm font-bold uppercase text-white">
@@ -742,7 +785,9 @@ export default async function HomePage() {
         </Link>
         <Link
           href="/career"
-          className="group rounded-xl border border-motorsport-border bg-motorsport-surface p-4 transition hover:border-emerald-500"
+          className={`group rounded-xl border border-motorsport-border bg-motorsport-surface p-4 transition hover:border-emerald-500 ${
+            CHRISTMAS_THEME_ENABLED ? "xmas-frost-card" : ""
+          }`}
         >
           <TrendingUp className="mb-2 h-6 w-6 text-emerald-400" />
           <h3 className="font-display text-sm font-bold uppercase text-white">

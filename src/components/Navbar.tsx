@@ -7,6 +7,12 @@ import { invalidatePersistentCache } from "@/lib/persistent-cache";
 import { NotificationBell } from "@/components/NotificationBell";
 import { DeleteAccountModal } from "@/components/DeleteAccountModal";
 import {
+  ChristmasLightsBar,
+  ChristmasSnowToggle,
+  SantaHatIcon,
+} from "@/components/ChristmasTheme";
+import { CHRISTMAS_THEME_ENABLED } from "@/lib/seasonal-theme";
+import {
   Flag,
   Trophy,
   Shield,
@@ -26,6 +32,7 @@ import {
   User,
   Trash2,
   Download,
+  Snowflake,
 } from "lucide-react";
 
 interface UserOption {
@@ -142,12 +149,20 @@ export function Navbar({
   return (
     <>
       <header className="sticky top-0 z-40 border-b border-motorsport-border bg-[#08090E]/95 backdrop-blur-md">
-        <div className="h-1 w-full bg-gradient-to-r from-motorsport-red via-red-500 to-amber-500" />
+        <div
+          className={`h-1 w-full ${
+            CHRISTMAS_THEME_ENABLED
+              ? "xmas-top-gradient"
+              : "bg-gradient-to-r from-motorsport-red via-red-500 to-amber-500"
+          }`}
+        />
+        {CHRISTMAS_THEME_ENABLED && <ChristmasLightsBar />}
 
         <div className="mx-auto flex max-w-7xl items-center justify-between gap-2 px-3 py-2.5 sm:px-4 sm:py-3">
           {/* Identidade Visual Diplomacia Motorsport */}
           <Link href="/" className="flex min-w-0 items-center gap-2.5 sm:gap-3 group">
-            <div className="flex h-9 w-9 sm:h-10 sm:w-10 shrink-0 items-center justify-center rounded-lg bg-motorsport-red font-display text-sm sm:text-lg font-black tracking-tighter text-white shadow-lg shadow-red-950/60 transition-transform group-hover:scale-105">
+            <div className="relative flex h-9 w-9 sm:h-10 sm:w-10 shrink-0 items-center justify-center rounded-lg bg-motorsport-red font-display text-sm sm:text-lg font-black tracking-tighter text-white shadow-lg shadow-red-950/60 transition-transform group-hover:scale-105">
+              {CHRISTMAS_THEME_ENABLED && <SantaHatIcon />}
               DM
             </div>
             <div className="min-w-0">
@@ -160,13 +175,21 @@ export function Navbar({
                 </span>
               </div>
               <p className="hidden sm:block text-[11px] text-slate-400">
-                Campeonato Oficial de Fórmula 1 • Temporada I
+                {CHRISTMAS_THEME_ENABLED ? (
+                  <>
+                    Campeonato Oficial de Fórmula 1 • Edição de Natal
+                    <Snowflake className="inline h-3 w-3 text-sky-300 ml-1 -mt-0.5" />
+                  </>
+                ) : (
+                  "Campeonato Oficial de Fórmula 1 • Temporada I"
+                )}
               </p>
             </div>
           </Link>
 
           {/* Área de Autenticação / Perfil do Jogador */}
           <div className="relative flex shrink-0 items-center gap-1.5 sm:gap-2">
+            {CHRISTMAS_THEME_ENABLED && <ChristmasSnowToggle />}
             <NotificationBell
               currentUserId={activeUser?.id}
               currentUserTeamId={activeUser?.ownedTeam?.id}
@@ -402,7 +425,11 @@ export function Navbar({
                   href={item.href}
                   className={`flex shrink-0 items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold uppercase tracking-wider transition ${
                     isActive
-                      ? "bg-motorsport-red text-white shadow-sm"
+                      ? `bg-motorsport-red text-white shadow-sm ${
+                          CHRISTMAS_THEME_ENABLED
+                            ? "ring-1 ring-amber-400/40"
+                            : ""
+                        }`
                       : "text-slate-400 hover:bg-slate-800/60 hover:text-white"
                   }`}
                 >
@@ -555,6 +582,9 @@ export function Navbar({
 
       {/* Barra de Navegação Fixa Inferior Mobile (Bottom HUD) */}
       <div className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-6 border-t border-motorsport-border/90 bg-[#08090E]/95 py-1.5 px-1 backdrop-blur-md md:hidden">
+        {CHRISTMAS_THEME_ENABLED && (
+          <div className="pointer-events-none absolute inset-x-0 top-0 h-[2px] xmas-top-gradient opacity-75" />
+        )}
         {[
           { href: "/", label: "Início", icon: Flag },
           { href: "/championship", label: "Tabela", icon: Trophy },

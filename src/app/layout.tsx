@@ -5,8 +5,11 @@ import { Navbar } from "@/components/Navbar";
 import { PersistentCacheProvider } from "@/components/PersistentCacheProvider";
 import { PWAProvider } from "@/components/PWAProvider";
 import { SponsorBannerDisplay } from "@/components/SponsorBannerDisplay";
+import { ChristmasOverlay } from "@/components/ChristmasTheme";
+import { CHRISTMAS_THEME_ENABLED } from "@/lib/seasonal-theme";
 import { getNavbarUser, isAdminAuthenticated } from "@/lib/session";
 import { getSponsors } from "@/lib/sponsors";
+import { Sparkles } from "lucide-react";
 
 const orbitron = Orbitron({
   subsets: ["latin"],
@@ -25,7 +28,7 @@ const jetbrains = JetBrains_Mono({
 });
 
 export const viewport: Viewport = {
-  themeColor: "#08090E",
+  themeColor: CHRISTMAS_THEME_ENABLED ? "#070A10" : "#08090E",
   width: "device-width",
   initialScale: 1,
   maximumScale: 1,
@@ -70,11 +73,14 @@ export default async function RootLayout({
   return (
     <html
       lang="pt-BR"
-      className={`${orbitron.variable} ${inter.variable} ${jetbrains.variable} dark`}
+      className={`${orbitron.variable} ${inter.variable} ${jetbrains.variable} dark ${
+        CHRISTMAS_THEME_ENABLED ? "christmas-theme" : ""
+      }`}
     >
       <body className="font-sans antialiased selection:bg-motorsport-red selection:text-white">
         <PersistentCacheProvider>
           <PWAProvider>
+            {CHRISTMAS_THEME_ENABLED && <ChristmasOverlay />}
             <Navbar
               activeUser={activeUser}
               isAdminAuthenticated={adminAuthed}
@@ -89,13 +95,24 @@ export default async function RootLayout({
                 />
               </div>
             </main>
-            <footer className="mt-8 border-t border-motorsport-border bg-[#06070B] py-8 text-xs text-slate-500">
-              <div className="mx-auto flex max-w-7xl flex-col items-center justify-between gap-4 px-4 sm:flex-row">
-                <div>
-                  <span className="font-display font-bold uppercase text-slate-300">
-                    Diplomacia Motorsport v1.1
-                  </span>{" "}
-                  — Federação Automobilística Oficial do Universo Diplomacia.
+            <footer className="relative mt-8 border-t border-motorsport-border bg-[#06070B] text-xs text-slate-500">
+              {CHRISTMAS_THEME_ENABLED && (
+                <div className="h-0.5 w-full xmas-top-gradient opacity-80" />
+              )}
+              <div className="mx-auto flex max-w-7xl flex-col items-center justify-between gap-4 px-4 py-8 sm:flex-row">
+                <div className="flex flex-wrap items-center justify-center gap-2 sm:justify-start">
+                  <span>
+                    <span className="font-display font-bold uppercase text-slate-300">
+                      Diplomacia Motorsport v1.1
+                    </span>{" "}
+                    — Federação Automobilística Oficial do Universo Diplomacia.
+                  </span>
+                  {CHRISTMAS_THEME_ENABLED && (
+                    <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-300">
+                      <Sparkles className="h-3 w-3 text-amber-300" />
+                      Edição Especial de Natal • Boas Festas no Grid
+                    </span>
+                  )}
                 </div>
                 <div className="flex gap-4">
                   <span>Grid: 10 Escuderias / 20 Pilotos</span>
