@@ -31,6 +31,7 @@ const ADMIN_ONLY_ACTIONS = [
   "CONFIRM_TEAM_PAYMENT",
   "REJECT_TEAM_REQUEST",
   "TOGGLE_SINGLE_DRIVER_EXCEPTION",
+  "TRANSFER_TEAM_OWNER",
   "DELETE_TEAM",
   "TOGGLE_SEASON_CONFIG",
   "ADJUST_TEAM_BUDGET",
@@ -485,6 +486,80 @@ export async function POST(req: NextRequest) {
             updated.allowSingleDriverException ? "ATIVADA" : "DESATIVADA"
           }.`,
           reason: "Deliberação administrativa sobre requisito de 2 pilotos titulares.",
+        },
+      });
+
+      return NextResponse.json({ success: true, team: updated });
+    }
+
+    if (action === "TRANSFER_TEAM_OWNER") {
+      const { teamId, newOwnerId } = body;
+      if (!teamId || !newOwnerId) {
+        return NextResponse.json(
+          { error: "Informe a escuderia e o novo dono." },
+          { status: 400 }
+        );
+      }
+
+      const [team, newOwner] = await Promise.all([
+        prisma.team.findUnique({
+          where: { id: teamId },
+          include: { owner: { select: { id: true, name: true, email: true } } },
+        }),
+        prisma.user.findUnique({
+          where: { id: newOwnerId },
+          include: { ownedTeam: { select: { id: true, name: true } } },
+        }),
+      ]);
+
+      if (!team) {
+        return NextResponse.json(
+          { error: "Escuderia não encontrada." },
+          { status: 404 }
+        );
+      }
+      if (!newOwner) {
+        return NextResponse.json(
+          { error: "Usuário escolhido não encontrado." },
+          { status: 404 }
+        );
+      }
+      if (team.ownerId === newOwner.id) {
+        return NextResponse.json(
+          { error: "Este usuário já é o dono desta escuderia." },
+          { status: 400 }
+        );
+      }
+      if (newOwner.ownedTeam) {
+        return NextResponse.json(
+          {
+            error: `Este usuário já é dono da escuderia '${newOwner.ownedTeam.name}'.`,
+          },
+          { status: 400 }
+        );
+      }
+
+      const updated = await prisma.team.update({
+        where: { id: team.id },
+        data: { ownerId: newOwner.id },
+      });
+
+      await prisma.auditLog.create({
+        data: {
+          adminId,
+          actionType: "TEAM_OWNER_TRANSFERRED",
+          targetEntity: "Team",
+          targetId: team.id,
+          summary: `Propriedade da escuderia '${team.name}' transferida de ${team.owner.name} para ${newOwner.name}.`,
+          previousState: JSON.stringify({
+            ownerId: team.owner.id,
+            ownerName: team.owner.name,
+          }),
+          newState: JSON.stringify({
+            ownerId: newOwner.id,
+            ownerName: newOwner.name,
+          }),
+          reason: "Transferência administrativa de propriedade da escuderia.",
         },
       });
 

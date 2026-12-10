@@ -268,6 +268,10 @@ export function AdminClient({
   const [rejectingTeamId, setRejectingTeamId] = useState<string | null>(null);
   const [rejectionReasonInput, setRejectionReasonInput] = useState("");
 
+  // Estado de Transferência de Dono da Escuderia
+  const [transferringTeamId, setTransferringTeamId] = useState<string | null>(null);
+  const [selectedNewOwnerId, setSelectedNewOwnerId] = useState("");
+
   // Estado de Punição / Correção Auditada
   const [penaltyRaceId, setPenaltyRaceId] = useState(races[0]?.id || "");
   const [penaltyDriverId, setPenaltyDriverId] = useState(drivers[0]?.id || "");
@@ -903,6 +907,83 @@ export function AdminClient({
                         <div className="font-medium text-slate-200">
                           {t.ownerName}
                         </div>
+                        {isAdmin && transferringTeamId !== t.id && (
+                          <button
+                            type="button"
+                            disabled={loading}
+                            onClick={() => {
+                              setTransferringTeamId(t.id);
+                              setSelectedNewOwnerId("");
+                            }}
+                            className="mt-1 text-[10px] font-bold uppercase text-amber-400 hover:text-amber-300 underline-offset-2 hover:underline"
+                          >
+                            Trocar dono
+                          </button>
+                        )}
+                        {isAdmin && transferringTeamId === t.id && (
+                          <form
+                            onSubmit={async (e) => {
+                              e.preventDefault();
+                              if (!selectedNewOwnerId) return;
+                              const chosen = users.find(
+                                (u) => u.id === selectedNewOwnerId
+                              );
+                              await callAdminApi(
+                                {
+                                  action: "TRANSFER_TEAM_OWNER",
+                                  teamId: t.id,
+                                  newOwnerId: selectedNewOwnerId,
+                                },
+                                `Propriedade de '${t.name}' transferida para ${
+                                  chosen?.name || "novo dono"
+                                }.`
+                              );
+                              setTransferringTeamId(null);
+                              setSelectedNewOwnerId("");
+                            }}
+                            className="mt-1.5 flex flex-col gap-1.5"
+                          >
+                            <select
+                              value={selectedNewOwnerId}
+                              onChange={(e) =>
+                                setSelectedNewOwnerId(e.target.value)
+                              }
+                              required
+                              className="max-w-[220px] rounded border border-amber-500/40 bg-[#0B0C10] px-2 py-1 text-[11px] text-white focus:border-amber-400 focus:outline-none"
+                            >
+                              <option value="">Selecione o novo dono...</option>
+                              {users
+                                .filter((u) => !u.teamName)
+                                .map((u) => (
+                                  <option key={u.id} value={u.id}>
+                                    {u.name}
+                                    {u.driverName ? ` (${u.driverName})` : ""}
+                                    {u.email ? ` — ${u.email}` : ""}
+                                  </option>
+                                ))}
+                            </select>
+                            <div className="flex items-center gap-1.5">
+                              <button
+                                type="submit"
+                                disabled={loading || !selectedNewOwnerId}
+                                className="rounded bg-amber-500 px-2 py-0.5 text-[10px] font-bold uppercase text-black hover:bg-amber-400 disabled:opacity-50"
+                              >
+                                Salvar
+                              </button>
+                              <button
+                                type="button"
+                                disabled={loading}
+                                onClick={() => {
+                                  setTransferringTeamId(null);
+                                  setSelectedNewOwnerId("");
+                                }}
+                                className="rounded border border-slate-600 px-2 py-0.5 text-[10px] font-bold uppercase text-slate-300 hover:bg-slate-800"
+                              >
+                                Cancelar
+                              </button>
+                            </div>
+                          </form>
+                        )}
                       </td>
                       <td className="py-3 text-center font-mono">
                         <span
