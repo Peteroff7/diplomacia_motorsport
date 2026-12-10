@@ -1,4 +1,4 @@
-# Diplomacia Motorsport v1.0 🏎️
+# Diplomacia Motorsport v1.0
 
 Plataforma multiplayer de competição automobilística integrada ao universo do
 **Diplomacia**.
